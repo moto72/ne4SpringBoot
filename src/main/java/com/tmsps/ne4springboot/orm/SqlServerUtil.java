@@ -6,9 +6,6 @@ import java.sql.ResultSet;
 import java.util.List;
 import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 
