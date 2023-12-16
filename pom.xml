@@ -44,7 +44,7 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <Spring.boot>3.1.6</Spring.boot>
-        <fastjson.version>2.0.39</fastjson.version>
+        <fastjson.version>2.0.43</fastjson.version>
         <hutool.version>5.8.23</hutool.version>
         <lombok.version>1.18.30</lombok.version>
         <junit.version>5.10.1</junit.version>
