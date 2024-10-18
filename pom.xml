@@ -5,7 +5,7 @@
 
     <groupId>com.tmsps</groupId>
     <artifactId>ne4SpringBoot</artifactId>
-    <version>3.2.4.1</version>
+    <version>3.2.4.2</version>
     <packaging>jar</packaging>
 
     <name>ne4SpringBoot</name>
@@ -46,7 +46,7 @@
         <Spring.boot>3.2.4</Spring.boot>
         <fastjson.version>2.0.48</fastjson.version>
         <hutool.version>5.8.27</hutool.version>
-        <lombok.version>1.18.32</lombok.version>
+        <lombok.version>1.18.34</lombok.version>
         <junit.version>5.10.1</junit.version>
         <maven.test.skip>true</maven.test.skip>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
