@@ -77,7 +77,7 @@ public class RDJCSQLUtil {
 
     /**
      * 生成变动的update SQL 语句，方便处理变动的字段，不变动的字段不处理，节省工作量
-     * @author zhangwei 2015年10月12日 下午7:24:09
+     * Author: zhangwei 2015年10月12日 下午7:24:09
      */
     public static String getChangeUpdateSQL(final DataModel obj) {
         StringBuilder sb = new StringBuilder("update ");

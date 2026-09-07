@@ -14,6 +14,7 @@ import com.tmsps.ne4springboot.annotation.Column;
 import com.tmsps.ne4springboot.annotation.NotMap;
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.annotation.Table;
+import com.tmsps.ne4springboot.annotation.UpdateIgnore;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 
 import cn.hutool.core.util.ObjectUtil;
@@ -60,11 +61,7 @@ public class ClassUtil {
 			if (field.isAnnotationPresent((Class<? extends Annotation>) NotMap.class) || field.isSynthetic()) {
 				continue;
 			}
-			if (field.isAnnotationPresent((Class<? extends Annotation>) Column.class)) {
-				list.add(field.getAnnotation(Column.class).name());
-				continue;
-			}
-			list.add(field.getName());
+			list.add(getColumnName(field));
 		}
 		return list;
 	}
@@ -97,11 +94,62 @@ public class ClassUtil {
 			if (field.isAnnotationPresent((Class<? extends Annotation>) NotMap.class) || field.isAnnotationPresent((Class<? extends Annotation>) PK.class) || field.isSynthetic()) {
 				continue;
 			}
-			if (field.isAnnotationPresent((Class<? extends Annotation>) Column.class)) {
-				list.add(field.getAnnotation(Column.class).name());
+			list.add(getColumnName(field));
+		}
+		return list;
+	}
+
+	/**
+	 * 返回可参与更新的数据库列名，不包含主键、更新忽略字段和 updateable=false 字段。
+	 */
+	public static List<String> getUpdateablePropertyNames(Class<?> clazz) {
+		List<String> list = new ArrayList<String>();
+		for (Field field : getClassFields(clazz)) {
+			if (field.isAnnotationPresent(PK.class) || field.isAnnotationPresent(UpdateIgnore.class)) {
 				continue;
 			}
-			list.add(field.getName());
+			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
+				continue;
+			}
+			list.add(getColumnName(field));
+		}
+		return list;
+	}
+
+	/**
+	 * 获取字段对应的数据库列名；Column.name 为空时沿用 Java 字段名。
+	 */
+	public static String getColumnName(Field field) {
+		Column column = field.getAnnotation(Column.class);
+		return column != null && StrUtil.isNotBlank(column.name()) ? column.name() : field.getName();
+	}
+
+	/**
+	 * 返回可参与插入的字段，保持声明顺序以保证 SQL 与参数位置一致。
+	 */
+	public static List<Field> getInsertableFields(Class<?> clazz) {
+		List<Field> list = new ArrayList<Field>();
+		for (Field field : getClassFields(clazz)) {
+			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).insertable()) {
+				continue;
+			}
+			list.add(field);
+		}
+		return list;
+	}
+
+	public static List<String> getInsertablePropertyNames(Class<?> clazz) {
+		List<String> list = new ArrayList<String>();
+		for (Field field : getInsertableFields(clazz)) {
+			list.add(getColumnName(field));
+		}
+		return list;
+	}
+
+	public static List<Object> getInsertableValues(Object obj) {
+		List<Object> list = new ArrayList<Object>();
+		for (Field field : getInsertableFields(obj.getClass())) {
+			list.add(getClassVal(field, obj));
 		}
 		return list;
 	}
@@ -258,7 +306,7 @@ public class ClassUtil {
 		LinkedHashMap<Object, Object> classMap = new LinkedHashMap<Object, Object>();
 		List<Field> fields = getClassFields(obj.getClass());
 		for (Field field : fields) {
-			if (field.isAnnotationPresent(NotMap.class) || field.isAnnotationPresent(PK.class)) {
+			if (field.isAnnotationPresent(NotMap.class) || field.isAnnotationPresent(PK.class) || field.isAnnotationPresent(UpdateIgnore.class)) {
 				continue;
 			}
 			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
@@ -277,6 +325,14 @@ public class ClassUtil {
 		return classMap;
 	}
 
+	/**
+	 * 获取可更新且非空的普通字段，不包含主键和更新忽略字段。
+	 */
+	public static LinkedHashMap<Object, Object> getClassKeyValNotNullWithoutPkAndUpdateable(final Object obj) {
+		LinkedHashMap<Object, Object> classMap = getClassKeyValWithoutPkAndUpdateable(obj);
+		classMap.entrySet().removeIf(entry -> entry.getValue() == null);
+		return classMap;
+	}
 	/**
 	 * 除去bean中为null的属性 author zhangwei 2015年10月12日 下午7:12:00
 	 */

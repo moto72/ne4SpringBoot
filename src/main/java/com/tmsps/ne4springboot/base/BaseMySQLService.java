@@ -43,10 +43,21 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class BaseMySQLService implements IBaseService {
-	@Autowired
 	private JdbcTemplate jdbcTemplate;
-	@Autowired
 	private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+
+	/**
+	 * 仅为兼容历史上直接 new BaseMySQLService() 的代码；Spring 管理的实例使用构造器注入。
+	 */
+	@Deprecated(forRemoval = false)
+	public BaseMySQLService() {
+	}
+
+	@Autowired
+	public BaseMySQLService(JdbcTemplate jdbcTemplate, NamedParameterJdbcTemplate namedParameterJdbcTemplate) {
+		this.jdbcTemplate = jdbcTemplate;
+		this.namedParameterJdbcTemplate = namedParameterJdbcTemplate;
+	}
 
 	public JdbcTemplate getJdbcTemplate() {
 		return this.jdbcTemplate;
@@ -58,11 +69,11 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public int save(DataModel model) {
-		log.debug("save the model-: {}", model.toJsonString());
 		if (ChkUtil.isNull(model)) {
 			log.error("保存的对象不能为空");
 			throw new NEServiceException("保存的对象不能为空");
 		}
+		log.debug("save model: type={}", model.getClass().getName());
 		// 获取对象中ID属性字段
 		Field idField = ClassUtil.getIdField(model.getClass());
 		// 获取ID的值
@@ -78,7 +89,7 @@ public class BaseMySQLService implements IBaseService {
 			}
 		}
 		// 获取Bean中的属性值
-		final List<Object> vals = ClassUtil.getValuesPar(model);
+		final List<Object> vals = ClassUtil.getInsertableValues(model);
 		// 根据Bean生成插入语句
 		String sql = MySQLUtil.getInsSQL(model.getClass());
 		log.debug("SQL-:{}, {}", sql, vals.toArray());
@@ -96,11 +107,11 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public int saveTemplate(DataModel model) {
-		log.debug("save the model by template:{}", model.toJsonString());
 		if (ChkUtil.isNull(model)) {
 			log.error("保存的对象不能为空");
 			throw new NEServiceException("保存的对象不能为空");
 		}
+		log.debug("save model by template: type={}", model.getClass().getName());
 		// 获取对象中ID属性字段
 		Field idField = ClassUtil.getIdField(model.getClass());
 		// 获取ID的值
@@ -272,7 +283,7 @@ public class BaseMySQLService implements IBaseService {
 			return 0;
 		} else {
 			String sql = MySQLUtil.getUpdateSQL(obj.getClass());
-			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPk(obj);
+			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPkAndUpdateable(obj);
 			List<Object> vals = new ArrayList<Object>();
 			clsky.entrySet().forEach(entry -> {
 				vals.add(entry.getValue());
@@ -291,15 +302,10 @@ public class BaseMySQLService implements IBaseService {
 			return -1;
 		} else {
 			String sql = MySQLUtil.getChangeUpdateSQL(obj);
-			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValNotNull(obj);
+			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
 			List<Object> vals = new ArrayList<Object>();
-			clsky.entrySet().forEach(entry -> {
-				vals.add(entry.getValue());
-			});
-
-			String pk = ClassUtil.getIdField(obj.getClass()).getName();
-			Object pkVal = clsky.get(pk);
-			vals.remove(pkVal);
+			clsky.forEach((key, value) -> vals.add(value));
+			Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
 			vals.add(pkVal);
 			log.debug("sql-:{} with {}", sql, vals);
 			return jdbcTemplate.update(sql, vals.toArray());
@@ -326,7 +332,7 @@ public class BaseMySQLService implements IBaseService {
 		log.debug("The TotalPage is : {}", totalPage);
 		String sql = MySQLUtil.getPageSQL(select, sqlExceptSelect);
 		// 判断当前页面是否大于最大页面
-		pageNumber = pageNumber >= totalPage ? totalPage : pageNumber;
+		pageNumber = totalPage == 0 ? 1 : Math.min(pageNumber, totalPage);
 		List<Object> objs = new ArrayList<Object>(Arrays.asList(paras));
 		objs.add((pageNumber - 1) * pageSize < 0 ? 0 : (pageNumber - 1) * pageSize);
 		objs.add(pageSize);
@@ -353,7 +359,7 @@ public class BaseMySQLService implements IBaseService {
 		String sql = MySQLUtil.getPageSQL(select, sqlExceptSelect);
 
 		// 判断当前页面是否大于最大页面
-		pageNumber = pageNumber >= totalPage ? totalPage : pageNumber;
+		pageNumber = totalPage == 0 ? 1 : Math.min(pageNumber, totalPage);
 		log.debug("SQL-:{}", sql);
 		List<Map<String, Object>> result = jdbcTemplate.queryForList(sql, (pageNumber - 1) * pageSize < 0 ? 0 : (pageNumber - 1) * pageSize, pageSize);
 		return new Page(result, pageNumber, pageSize, totalPage, ((Number) totalRow).intValue());

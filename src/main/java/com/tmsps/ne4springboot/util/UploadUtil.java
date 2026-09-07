@@ -1,7 +1,13 @@
 package com.tmsps.ne4springboot.util;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.Locale;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -9,125 +15,113 @@ import cn.hutool.core.util.IdUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * 
- * @author zhangwei 396033084@qq.com
- *
+ * 上传文件命名与分类工具。
  */
-public class UploadUtil {
-	static Logger log = LoggerFactory.getLogger(UploadUtil.class);
+public final class UploadUtil {
+    private static final Logger log = LoggerFactory.getLogger(UploadUtil.class);
 
-	public static String _MEDIA_IMG = ".jpg,.jpeg,.png,.gif,.bmp";
-	public static String _MEDIA_VIDEO = ".flv,.avi,.mp4";
-	public static String _MEDIA_TXT = ".txt";
-	public static String BASEPATH = File.separator;
-	
-	public static String getRealPath(HttpServletRequest request){
-		return request.getServletContext().getRealPath("/");
-	}
-	
-	public static String getUploadPath(String savePath) {
-		StringBuffer SB = new StringBuffer(savePath);
-		SB.append(TimeUtil.getCurrentTime("yyyy/MM/dd/"));
-		return SB.toString();
-	}
+    public static String _MEDIA_IMG = ".jpg,.jpeg,.png,.gif,.bmp";
+    public static String _MEDIA_VIDEO = ".flv,.avi,.mp4";
+    public static String _MEDIA_TXT = ".txt";
+    public static String BASEPATH = File.separator;
 
-	public static String getUploadPath(String fileName, Date date) {
-		StringBuffer SB = new StringBuffer(BASEPATH);
-		String fileSuffix = checkSuffix(fileName);// 后缀
-		Integer type = MatchType(fileSuffix);// 后缀匹配
-		String _timestamp = TimeUtil.getTiemModle(date, "yyyy/MM/dd");
-		switch (type) {
-		case 0:
-			SB.append("pic/").append(_timestamp).append("/");
-			break;
-		case 1:
-			SB.append("video/").append(_timestamp).append("/");
-			break;
-		case 2:
-			SB.append("txt/").append(_timestamp).append("/");
-			break;
-		default:
-			SB.append("other/").append(_timestamp).append("/");
-			break;
-		}
-		return SB.toString();
-	}
+    private UploadUtil() {
+    }
 
-	/**
-	 * 媒体资源类型匹配
-	 */
-	public static Integer MatchType(String type) {
-		if (type == null) {
-			return 9;
-		} else if (_MEDIA_IMG.contains(type.toLowerCase())) {
-			return 0;
-		} else if (_MEDIA_VIDEO.contains(type.toLowerCase())) {
-			return 1;
-		} else if (_MEDIA_TXT.contains(type.toLowerCase())) {
-			return 2;
-		} else {
-			return 9;
-		}
-	}
+    public static String getRealPath(HttpServletRequest request) {
+        return request.getServletContext().getRealPath("/");
+    }
 
-	/**
-	 * 重新命名资源
-	 */
-	protected static String reFileName() {
-		return IdUtil.getSnowflakeNextIdStr();
-	}
+    public static String getUploadPath(String savePath) {
+        return new StringBuilder(savePath)
+                .append(TimeUtil.getCurrentTime("yyyy/MM/dd/"))
+                .toString();
+    }
 
-	/**
-	 * 重新定义文件名称
-	 * 
-	 */
-	public static String getNewFileName(String fileName) {
-		StringBuffer SB = new StringBuffer(reFileName());
-		SB.append(checkSuffix(fileName));
-		return SB.toString();
-	}
+    public static String getUploadPath(String fileName, Date date) {
+        String suffix = checkSuffix(fileName);
+        int type = MatchType(suffix);
+        String timestamp = TimeUtil.getTiemModle(date, "yyyy/MM/dd");
+        String folder = switch (type) {
+            case 0 -> "pic/";
+            case 1 -> "video/";
+            case 2 -> "txt/";
+            default -> "other/";
+        };
+        return new StringBuilder(BASEPATH).append(folder).append(timestamp).append('/').toString();
+    }
 
-	/**
-	 * 判断FileName的类型
-	 */
-	public static String checkSuffix(String fileName) {
-		int no = fileName.lastIndexOf(".");
-		if (no == -1 || no == fileName.length() - 1) {
-			return ".nosuffix";
-		} else {
-			return fileName.substring(no);
-		}
-	}
+    public static Integer MatchType(String type) {
+        if (type == null) {
+            return 9;
+        }
+        String normalized = type.toLowerCase(Locale.ROOT);
+        if (containsSuffix(_MEDIA_IMG, normalized)) {
+            return 0;
+        }
+        if (containsSuffix(_MEDIA_VIDEO, normalized)) {
+            return 1;
+        }
+        if (containsSuffix(_MEDIA_TXT, normalized)) {
+            return 2;
+        }
+        return 9;
+    }
 
-	/**
-	 * 移动文件
-	 */
-	public static boolean moveFile(String sourceFile, String targetPath, String newFileName) {
-		File file = new File(sourceFile);
-		if (!file.exists()) {
-			return false;
-		}
-		File dir = new File(targetPath);
-		FileUtil.createDirs(targetPath);
-		boolean b = file.renameTo(new File(dir, newFileName));
-		return b;
-	}
+    protected static String reFileName() {
+        return IdUtil.getSnowflakeNextIdStr();
+    }
 
-	/**
-	 * 根据后缀分类存储类型 目前约定 image , video ,txt 自身判断 other
-	 */
-	public static String getSuffixType(String fileName) {
-		String suffix = checkSuffix(fileName);
-		Integer type = MatchType(suffix);
-		switch (type) {
-		case 0:
-			return "image";
-		case 1:
-			return "video";
-		case 2:
-			return "txt";
-		default:
-			return "other";
-		}
-	}
+    public static String getNewFileName(String fileName) {
+        return reFileName() + checkSuffix(fileName);
+    }
+
+    public static String checkSuffix(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return ".nosuffix";
+        }
+        int index = fileName.lastIndexOf('.');
+        if (index < 0 || index == fileName.length() - 1) {
+            return ".nosuffix";
+        }
+        return fileName.substring(index).toLowerCase(Locale.ROOT);
+    }
+
+    public static boolean moveFile(String sourceFile, String targetPath, String newFileName) {
+        Path source = Path.of(sourceFile);
+        if (!Files.isRegularFile(source) || newFileName == null || newFileName.isBlank()) {
+            return false;
+        }
+        try {
+            Path fileName = Path.of(newFileName);
+            if (fileName.isAbsolute() || fileName.getNameCount() != 1) {
+                return false;
+            }
+            Path targetDirectory = Files.createDirectories(Path.of(targetPath)).toAbsolutePath().normalize();
+            Path target = targetDirectory.resolve(fileName).normalize();
+            if (!target.getParent().equals(targetDirectory)) {
+                return false;
+            }
+            Files.move(source, target);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            log.warn("移动文件失败: source={}, target={}", sourceFile, targetPath, e);
+            return false;
+        }
+    }
+
+    public static String getSuffixType(String fileName) {
+        return switch (MatchType(checkSuffix(fileName))) {
+            case 0 -> "image";
+            case 1 -> "video";
+            case 2 -> "txt";
+            default -> "other";
+        };
+    }
+
+    private static boolean containsSuffix(String configuredSuffixes, String suffix) {
+        return Arrays.stream(configuredSuffixes.split(","))
+                .map(String::trim)
+                .anyMatch(suffix::equals);
+    }
 }

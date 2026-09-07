@@ -10,38 +10,52 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * web层相关工具类
- * 
- * @author 冯晓东 398479251@qq.com
- *
+ * Servlet 请求上下文工具。
  */
-public class WebUtil {
+public final class WebUtil {
 
-	public static HttpServletRequest getRequest() {
-		HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes())
-				.getRequest();
-		return request;
-	}
+    private WebUtil() {
+    }
 
-	public static HttpServletResponse getReponse() {
-		HttpServletResponse response = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes())
-				.getResponse();
-		return response;
-	}
+    public static HttpServletRequest getRequest() {
+        return getRequestAttributes().getRequest();
+    }
 
-	public static HttpSession getSession() {
-		HttpSession sn = WebUtil.getRequest().getSession();
-		return sn;
-	}
+    public static HttpServletResponse getResponse() {
+        HttpServletResponse response = getRequestAttributes().getResponse();
+        if (response == null) {
+            throw new IllegalStateException("当前请求上下文中不存在 HttpServletResponse");
+        }
+        return response;
+    }
 
-	public static ServletContext getServletContext() {
-		WebApplicationContext webApplicationContext = ContextLoader.getCurrentWebApplicationContext();
-		if (webApplicationContext == null) {
-			return null;
-		}
-		ServletContext servletContext = webApplicationContext.getServletContext();
-		return servletContext;
-	}
+    /**
+     * @deprecated 使用 {@link #getResponse()}。
+     */
+    @Deprecated(since = "4.1.1.0", forRemoval = false)
+    public static HttpServletResponse getReponse() {
+        return getResponse();
+    }
 
+    public static HttpSession getSession() {
+        return getRequest().getSession();
+    }
 
+    public static ServletContext getServletContext() {
+        WebApplicationContext context = ContextLoader.getCurrentWebApplicationContext();
+        if (context != null) {
+            return context.getServletContext();
+        }
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getServletContext();
+        }
+        return null;
+    }
+
+    private static ServletRequestAttributes getRequestAttributes() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes;
+        }
+        throw new IllegalStateException("当前线程没有 Servlet 请求上下文；异步任务必须显式传递所需上下文");
+    }
 }

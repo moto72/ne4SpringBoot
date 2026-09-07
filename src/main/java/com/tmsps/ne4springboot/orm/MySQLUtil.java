@@ -8,6 +8,7 @@ import java.util.Map;
 
 import com.tmsps.ne4springboot.annotation.Column;
 import com.tmsps.ne4springboot.annotation.PK;
+import com.tmsps.ne4springboot.annotation.UpdateIgnore;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 
 import cn.hutool.core.lang.Console;
@@ -24,7 +25,7 @@ public class MySQLUtil {
 		// 获取表名称
 		sb.append(ClassUtil.getTableName(clazz)).append("(");
 		// 获取class中需要映射的属性名
-		List<String> names = ClassUtil.getPropertyName(clazz);
+		List<String> names = ClassUtil.getInsertablePropertyNames(clazz);
 		for (i = 0; i < names.size() - 1; i++) {
 			// 生成映射的insert 语句
 			sb.append('`').append(names.get(i)).append("`,");
@@ -63,49 +64,46 @@ public class MySQLUtil {
 		// 获取字段名称
 		List<Field> names = ClassUtil.getClassFields(clazz);
 		for (Field name : names) {
-			if (name.isAnnotationPresent((Class<? extends Annotation>) PK.class)) {
+			if (name.isAnnotationPresent((Class<? extends Annotation>) PK.class)
+					|| name.isAnnotationPresent(UpdateIgnore.class)) {
 				continue;
 			}
-			// 判断是否含有Column注解
-			if (name.isAnnotationPresent((Class<? extends Annotation>) Column.class)) {
-				// 如果注解中的updateable为false，则该字段不进入更新语句
-				if (!name.getAnnotation(Column.class).updateable()) {
-					continue;
-				} else {
-					sb.append('`').append(name.getAnnotation(Column.class).name()).append("`= ?,");
-					continue;
-				}
+			if (name.isAnnotationPresent(Column.class) && !name.getAnnotation(Column.class).updateable()) {
+				continue;
 			}
-			sb.append('`').append(name.getName()).append("`= ?,");
+			sb.append('`').append(ClassUtil.getColumnName(name)).append("`= ?,");
 		}
 		// 去掉 最后的逗号
 		sb.deleteCharAt(sb.length() - 1);
 		sb.append(StrUtil.SPACE).append("where").append(StrUtil.SPACE);
-		sb.append(ClassUtil.getIdField(clazz).getName()).append(StrUtil.SPACE).append("= ?");
+		sb.append(ClassUtil.getColumnName(ClassUtil.getIdField(clazz))).append(StrUtil.SPACE).append("= ?");
 
 		return sb.toString();
 	}
 
 	/**
 	 * 生成变动的update SQL 语句，方便处理变动的字段，不变动的字段不处理，节省工作量
-	 * @author zhangwei 2015年10月12日 下午7:24:09
+	 * Author: zhangwei 2015年10月12日 下午7:24:09
 	 */
 	public static String getChangeUpdateSQL(final DataModel obj) {
 		StringBuilder sb = new StringBuilder("update ");
-		String idFileld = ClassUtil.getIdField(obj.getClass()).getName();
+		Field idField = ClassUtil.getIdField(obj.getClass());
 		// 获取表名称
 		sb.append(ClassUtil.getTableName(obj.getClass())).append(" set ");
-		Map<Object, Object> beanKeyVals = ClassUtil.getClassKeyValNotNull(obj);
-		for (Map.Entry<Object, Object> entry : beanKeyVals.entrySet()) {
-			if (idFileld.equals(entry.getKey())) {
+		Map<Object, Object> beanKeyVals = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
+		if (beanKeyVals.isEmpty()) {
+			throw new IllegalArgumentException("没有可更新的非空字段");
+		}
+		for (Field field : ClassUtil.getClassFields(obj.getClass())) {
+			if (!beanKeyVals.containsKey(field.getName())) {
 				continue;
 			}
-			sb.append('`').append(entry.getKey() + "`= ?,");
+			sb.append('`').append(ClassUtil.getColumnName(field)).append("`= ?,");
 		}
 		// 去掉 最后的逗号
 		sb.deleteCharAt(sb.length() - 1);
 		sb.append(" where ");
-		sb.append(ClassUtil.getIdField(obj.getClass()).getName()).append(" = ?");
+		sb.append(ClassUtil.getColumnName(idField)).append(" = ?");
 		return sb.toString();
 	}
 
@@ -114,7 +112,7 @@ public class MySQLUtil {
 		// 获取表名称
 		sb.append(ClassUtil.getTableName(clazz)).append(" where ");
 		Field id = ClassUtil.getIdField(clazz);
-		sb.append(id.getName()).append(" = ?");
+		sb.append(ClassUtil.getColumnName(id)).append(" = ?");
 		return sb.toString();
 	}
 
@@ -131,7 +129,7 @@ public class MySQLUtil {
 		// 获取表名
 		sb.append(ClassUtil.getTableName(clazz)).append(" where ");
 		Field id = ClassUtil.getIdField(clazz);
-		sb.append(id.getName()).append(" = ?");
+		sb.append(ClassUtil.getColumnName(id)).append(" = ?");
 		if (status) {// 是否需要标识位 status
 			sb.append(" and status = 0");
 		}
@@ -202,9 +200,18 @@ public class MySQLUtil {
 	 * @author: zhangwei(Mr.z).396033084@qq.com @date： 2023/05/20
 	 */
 	public static String getNamedParameterInsertSQL(final Class<? extends DataModel> clazz) {
-		String tableName = ClassUtil.getTableName(clazz);
-		List<String> propertys = ClassUtil.getPropertyName(clazz);
-		return generateNamedParameterInsertSQL(tableName, propertys);
+		StringBuilder columns = new StringBuilder();
+		StringBuilder values = new StringBuilder();
+		for (Field field : ClassUtil.getInsertableFields(clazz)) {
+			columns.append(ClassUtil.getColumnName(field)).append(',');
+			values.append(':').append(field.getName()).append(',');
+		}
+		if (columns.isEmpty()) {
+			throw new IllegalArgumentException("没有可插入字段");
+		}
+		columns.deleteCharAt(columns.length() - 1);
+		values.deleteCharAt(values.length() - 1);
+		return "insert into " + ClassUtil.getTableName(clazz) + "(" + columns + ") values(" + values + ")";
 	}
 	
 	/**
@@ -214,10 +221,23 @@ public class MySQLUtil {
 	 * @author: zhangwei(Mr.z).396033084@qq.com @date： 2023/05/20
 	 */
 	public static String getNamedParameterUpdateSQL(final Class<? extends DataModel> clazz) {
-		String tableName = ClassUtil.getTableName(clazz);
-		List<String> propertys = ClassUtil.getPropertyNameWithoutPk(clazz);
-		String pkName = ClassUtil.getIdField(clazz).getName();
-		return generateNamedParameterUpdateSQL(tableName, pkName, propertys);
+		StringBuilder assignments = new StringBuilder();
+		for (Field field : ClassUtil.getClassFields(clazz)) {
+			if (field.isAnnotationPresent(PK.class) || field.isAnnotationPresent(UpdateIgnore.class)) {
+				continue;
+			}
+			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
+				continue;
+			}
+			assignments.append(ClassUtil.getColumnName(field)).append("=:").append(field.getName()).append(',');
+		}
+		if (assignments.isEmpty()) {
+			throw new IllegalArgumentException("没有可更新字段");
+		}
+		assignments.deleteCharAt(assignments.length() - 1);
+		Field idField = ClassUtil.getIdField(clazz);
+		return "update " + ClassUtil.getTableName(clazz) + " set " + assignments
+				+ " where " + ClassUtil.getColumnName(idField) + "=:" + idField.getName();
 	}
 	
 	/**

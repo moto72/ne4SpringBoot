@@ -85,7 +85,7 @@ public class ORMUtil {
 	}
 
 	/**
-	 * @author zhangwei 396033084@qq.com
+	 * Author: zhangwei 396033084@qq.com
 	 */
 	public static Map<String, Object> convertResultSetToMap(ResultSet rs) {
 		Map<String, Object> map = new HashMap<String, Object>();

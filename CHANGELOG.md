@@ -1,0 +1,30 @@
+# 变更记录
+
+本文记录 Ne4SpringBoot 各版本的重要变更。版本发布前应把 `Unreleased` 内容归入正式版本号。
+
+## 4.1.1.1 - 2026-09-07
+
+### 基线升级
+
+- 主线升级到 Java 21、Spring Boot 4.1.1。
+- Fastjson2 升级到 2.0.64，并保留已有长整型与全字符串序列化契约。
+- Hutool 升级到 5.8.47，Lombok 升级到 1.18.46。
+- Maven 编译、测试、源码、Javadoc、签名、发布和 Enforcer 插件升级。
+- 启用默认测试执行，并限制构建 JDK 为 21。
+
+### 行为修正
+
+- 修复 `NeParamList.add(Object[])` 复用同一个参数对象导致空值状态串扰的问题。
+- 修复 `WebUtil.getResponse()` 返回对象错误，并保留旧拼写方法作为兼容入口。
+- 文件和上传工具改用 UTF-8、NIO 与精确扩展名匹配。
+- MD5 输入统一使用 UTF-8；文档明确禁止将其用于新密码和签名设计。
+- ORM 更新 SQL 统一遵守 `@UpdateIgnore` 与 `Column(updateable=false)`。
+- ORM 插入 SQL 和参数列表统一遵守 `Column(insertable=false)`。
+- 修复 `Column.name` 为空时生成空列名，以及命名参数把数据库列名误当 Bean 属性名的问题。
+- `BaseMySQLService` 支持构造器注入，同时保留无参构造器兼容历史代码。
+- 修复零记录分页时页码可能变为 0，以及空对象保存先触发空指针的问题。
+
+### 文档
+
+- 新增框架开发与演进约定、贡献指南和架构决策记录。
+- 明确 Spring AI Agent 采用独立 Starter 按需接入。

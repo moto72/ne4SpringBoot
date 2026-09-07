@@ -1,35 +1,31 @@
 package com.tmsps.ne4springboot.util;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+
 import org.springframework.util.DigestUtils;
 
 /**
- * MD加密工具
- * 
- * @author zhangwei
- * 
+ * MD5 摘要兼容工具。MD5 不应用于新密码存储或签名场景。
  */
-public class MD5Util {
-	private static final String MD5_SALT = "NE_CORE";
+public final class MD5Util {
+    private static final String MD5_SALT = "NE_CORE";
 
-	/**
-	 *======================================================
-	 * @author zhangwei 396033084@qq.com 
-	 *------------------------------------------------------
-	 * add salt
-	 *======================================================
-	 */
-	public static String MD5(final String str, final String salt) {
-		return DigestUtils.md5DigestAsHex(str.concat(salt).getBytes());
-	}
+    private MD5Util() {
+    }
 
-	public static String MD5(final String str) {
-		return MD5(str, MD5_SALT);
-	}
-	
-	/**
-	 *  Normal md5 
-	*/
-	public static String MD5Normal(final String str) {
-		return DigestUtils.md5DigestAsHex(str.getBytes());
-	}
+    public static String MD5(final String str, final String salt) {
+        Objects.requireNonNull(str, "str must not be null");
+        Objects.requireNonNull(salt, "salt must not be null");
+        return DigestUtils.md5DigestAsHex(str.concat(salt).getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static String MD5(final String str) {
+        return MD5(str, MD5_SALT);
+    }
+
+    public static String MD5Normal(final String str) {
+        Objects.requireNonNull(str, "str must not be null");
+        return DigestUtils.md5DigestAsHex(str.getBytes(StandardCharsets.UTF_8));
+    }
 }
