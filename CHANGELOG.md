@@ -10,6 +10,7 @@
 - Fastjson2 升级到 2.0.64，并保留已有长整型与全字符串序列化契约。
 - Hutool 升级到 5.8.47，Lombok 升级到 1.18.46。
 - Maven 编译、测试、源码、Javadoc、签名、发布和 Enforcer 插件升级。
+- 发布通道从已停止服务的 OSSRH 迁移到 Sonatype Central Publisher Portal。
 - 启用默认测试执行，并限制构建 JDK 为 21。
 
 ### 行为修正

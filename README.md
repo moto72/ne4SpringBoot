@@ -59,5 +59,6 @@ mvn -Prelease -Dgpg.skip=true package
 - [代码治理清单](docs/CODE_AUDIT_BACKLOG.md)
 - [贡献指南](CONTRIBUTING.md)
 - [变更记录](CHANGELOG.md)
+- [Maven Central 发布指南](docs/RELEASE_GUIDE.md)
 
 所有依赖升级、兼容性修复和新 Starter 都应遵循框架约定，并通过自动化测试后合入。
