@@ -1,6 +1,6 @@
 # 参与 Ne4SpringBoot 开发
 
-提交框架升级、功能、Starter 或客户通用扩展前，请先阅读并遵守 [Ne4SpringBoot 框架开发与维护约定](docs/FRAMEWORK_CONVENTIONS.md)。
+提交框架升级、功能、Starter 或客户通用扩展前，请先阅读并遵守 [团队开发规范](docs/项目开发知识库/团队开发规范.md) 和 [框架开发与维护规范](docs/项目开发知识库/框架开发与维护规范.md)，并使用仓库 PR 模板完成自查。
 
 变更至少需要说明：
 

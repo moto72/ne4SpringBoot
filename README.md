@@ -54,11 +54,16 @@ mvn -Prelease -Dgpg.skip=true package
 
 ## 项目文档
 
-- [框架开发与演进约定](docs/FRAMEWORK_CONVENTIONS.md)
-- [架构决策：Spring Boot 4 与 Agent 基线](docs/adr/0001-spring-boot-4-agent-baseline.md)
-- [代码治理清单](docs/CODE_AUDIT_BACKLOG.md)
+- [项目开发知识库导航](docs/项目开发知识库/知识库导航.md)
+- [团队开发规范](docs/项目开发知识库/团队开发规范.md)
+- [团队宣贯与落地指南](docs/项目开发知识库/团队宣贯与落地指南.md)
+- [数据库设计规范](docs/项目开发知识库/数据库设计规范.md)
+- [数据模型基础字段规范](docs/项目开发知识库/数据模型基础字段规范.md)
+- [框架开发与维护规范](docs/项目开发知识库/框架开发与维护规范.md)
+- [架构决策：采用 Spring Boot 4 主线并隔离 Agent 能力](docs/项目开发知识库/架构决策/采用Spring-Boot-4主线并隔离Agent能力.md)
+- [代码治理清单](docs/项目开发知识库/代码治理清单.md)
 - [贡献指南](CONTRIBUTING.md)
 - [变更记录](CHANGELOG.md)
-- [Maven Central 发布指南](docs/RELEASE_GUIDE.md)
+- [版本发布指南](docs/项目开发知识库/版本发布指南.md)
 
 所有依赖升级、兼容性修复和新 Starter 都应遵循框架约定，并通过自动化测试后合入。
