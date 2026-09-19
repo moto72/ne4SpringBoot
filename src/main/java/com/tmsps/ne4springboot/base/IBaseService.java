@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.param.NeParamList;
+import com.tmsps.ne4springboot.orm.param.ParameterBean;
 import com.tmsps.ne4springboot.orm.page.Page;
 
 /**
@@ -59,6 +60,37 @@ public interface IBaseService {
 
 	//1.6.5新增
 	public <T> T findObj(Class<T> clazz, String sql, Object... vals);
+
+	/**
+	 * 执行链式查询并返回首个映射对象。
+	 *
+	 * @param clazz 结果类型
+	 * @param query 已完成的查询构造器
+	 * @param <T> 结果类型
+	 * @return 首个结果，无记录时返回 null
+	 * @throws NullPointerException query 为空时抛出
+	 */
+	public <T> T findObj(Class<T> clazz, ParameterBean query);
+
+	/**
+	 * 执行链式查询并返回 Map 列表。
+	 *
+	 * @param query 已完成的查询构造器
+	 * @return 查询结果
+	 * @throws NullPointerException query 为空时抛出
+	 */
+	public List<Map<String, Object>> findList(ParameterBean query);
+
+	/**
+	 * 执行链式查询并映射为指定类型列表。
+	 *
+	 * @param clazz 结果类型
+	 * @param query 已完成的查询构造器
+	 * @param <T> 结果类型
+	 * @return 查询结果
+	 * @throws NullPointerException query 为空时抛出
+	 */
+	public <T> List<T> findList(Class<T> clazz, ParameterBean query);
 
 	/**
 	 * @Description: 新增查询参数为 NeParamList

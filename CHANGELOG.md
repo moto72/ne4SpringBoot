@@ -2,6 +2,20 @@
 
 本文记录 Ne4SpringBoot 各版本的重要变更。版本发布前应把 `Unreleased` 内容归入正式版本号。
 
+## 4.1.1.2 - 2026-09-17
+
+### 新增
+
+- `ParameterBean` 新增 SELECT、FROM、JOIN、WHERE、AND、OR、ORDER BY、LIMIT 和 OFFSET 链式构造能力。
+- 新增显式动态条件方法 `whereIf`、`andIf` 和 `orIf`，并支持任意 JDBC 参数类型及显式 `null`。
+- `IBaseService` 与 `BaseMySQLService` 新增直接执行 `ParameterBean` 的对象和列表查询重载。
+
+### 兼容与安全
+
+- 保留旧 `ParameterBean` 字段访问器和拼接方法，旧方法进入弃用观察期，不早于 4.1.1.3 移除。
+- 构造阶段校验调用顺序、空片段、占位符数量和分页范围；占位符扫描忽略引号及 SQL 注释中的问号。
+- 参数访问返回副本或不可修改集合，`toString()` 和新增查询日志不输出实际参数值。
+
 ## 4.1.1.1 - 2026-09-07
 
 ### 基线升级

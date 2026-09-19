@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -26,6 +27,7 @@ import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.page.Page;
 import com.tmsps.ne4springboot.orm.param.NeParamList;
 import com.tmsps.ne4springboot.orm.param.NeParamTools;
+import com.tmsps.ne4springboot.orm.param.ParameterBean;
 import com.tmsps.ne4springboot.util.ChkUtil;
 
 import cn.hutool.core.util.IdUtil;
@@ -193,7 +195,7 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public Map<String, Object> findObj(String sql, Object[] vals) {
-		log.debug("SQL-:{}, {}", sql, vals);
+		log.debug("SQL-:{}, parameterCount={}", sql, vals == null ? 0 : vals.length);
 		List<Map<String, Object>> list = this.findList(sql, vals);
 		if (ChkUtil.listIsNotNull(list)) {
 			return list.get(0);
@@ -236,7 +238,7 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public List<Map<String, Object>> findList(String sql, Object[] vals) {
-		log.debug("SQL-:{}, {}", sql, vals);
+		log.debug("SQL-:{}, parameterCount={}", sql, vals == null ? 0 : vals.length);
 		return jdbcTemplate.queryForList(sql, vals);
 	}
 
@@ -257,6 +259,46 @@ public class BaseMySQLService implements IBaseService {
 	public <T> T findObj(Class<T> clazz, String sql, Object... vals) {
 		Map<String, Object> map = this.findObj(sql, vals);
 		return ORMUtil.fillMapToAnyBean(clazz, map);
+	}
+
+	/**
+	 * 使用链式查询构造器查询首个对象，日志不记录实际参数值。
+	 *
+	 * @param clazz 结果类型
+	 * @param query 已完成的查询构造器
+	 * @param <T> 结果类型
+	 * @return 首个结果，无记录时返回 null
+	 */
+	@Override
+	public <T> T findObj(Class<T> clazz, ParameterBean query) {
+		Objects.requireNonNull(query, "query must not be null");
+		return findObj(clazz, query.getSQL(), query.getParameterValues());
+	}
+
+	/**
+	 * 使用链式查询构造器查询 Map 列表，日志不记录实际参数值。
+	 *
+	 * @param query 已完成的查询构造器
+	 * @return 查询结果
+	 */
+	@Override
+	public List<Map<String, Object>> findList(ParameterBean query) {
+		Objects.requireNonNull(query, "query must not be null");
+		return findList(query.getSQL(), query.getParameterValues());
+	}
+
+	/**
+	 * 使用链式查询构造器查询并映射对象列表，日志不记录实际参数值。
+	 *
+	 * @param clazz 结果类型
+	 * @param query 已完成的查询构造器
+	 * @param <T> 结果类型
+	 * @return 查询结果
+	 */
+	@Override
+	public <T> List<T> findList(Class<T> clazz, ParameterBean query) {
+		Objects.requireNonNull(query, "query must not be null");
+		return findList(clazz, query.getSQL(), query.getParameterValues());
 	}
 
 	@Override
