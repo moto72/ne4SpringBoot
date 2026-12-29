@@ -1,5 +1,6 @@
 package com.tmsps.ne4springboot.orm.param;
 
+import java.util.Arrays;
 import java.util.List;
 
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class NeParamTools {
 	/**
-	 * 处理sql语言：忽略关键字（WHERE/AND）大小写与任意空白分隔。
+	 * 处理sql语言：忽略关键字（WHERE/AND）大小写与任意空白分隔；关键字与占位符定位均跳过引号/注释区段，
+	 * 移除空值条件后只在被移除位置做局部空白归一化，不折叠注释内的换行。
 	 *
 	 * @deprecated 迁移至 {@link ParameterBean#whereIf(boolean, String, Object...)} 与
 	 *             {@link ParameterBean#andIf(boolean, String, Object...)}。
@@ -38,19 +40,21 @@ public class NeParamTools {
 		int indexOf = 0;
 		boolean removedAny = false;
 		for (int index = 0; index < list.size(); index++) {
-			NeParam param = list.get(index);
-			indexOf = sb.indexOf("?", indexOf);
+			boolean[] codeMask = buildCodeMask(sb);
+			indexOf = nextPlaceholder(sb, indexOf, codeMask);
 			if (indexOf < 0) {
+				// 参数数量多于占位符：安全中断，不再改动 SQL（Q3）
 				break;
 			}
+			NeParam param = list.get(index);
 			if (param.isNotNull()) {
 				indexOf += 1;
 				continue;
 			}
-			// 定位条件起始位置：优先最近的 AND，其次 WHERE（关键字不区分大小写，空白分隔任意）
-			int indexOfL = findLastKeywordEnd(sb, indexOf, "and");
+			// 定位条件起始位置：优先最近的 AND，其次 WHERE（仅匹配引号与注释之外的代码区段）
+			int indexOfL = findLastKeywordEnd(sb, codeMask, indexOf, "and");
 			if (indexOfL < 0) {
-				indexOfL = findLastKeywordEnd(sb, indexOf, "where");
+				indexOfL = findLastKeywordEnd(sb, codeMask, indexOf, "where");
 			}
 			if (indexOfL < 0) {
 				throw new IllegalArgumentException("无法定位条件起始关键字（需要 WHERE 或 AND），参数序号=" + (index + 1));
@@ -81,7 +85,7 @@ public class NeParamTools {
 			made = made.replaceAll("(?i)\\s*\\[[^\\]]*\\]\\s+and(?=\\s|$)", "");
 			made = made.replaceAll("(?i)\\s+and\\s+\\[[^\\]]*\\]", "");
 			made = made.replaceAll("(?i)\\s+where\\s+\\[[^\\]]*\\]", "");
-			// 统一被移除位置留下的空白（不改动引号内的内容）
+			// 只做局部空白归一化，跳过引号与注释区段（保留行注释换行）
 			made = normalizeWhitespaceOutsideQuotes(made);
 		}
 		return made.replace("@#", "[").replace("#@", "]");
@@ -98,11 +102,95 @@ public class NeParamTools {
 	}
 
 	/**
-	 * 返回位于 before 之前、最近出现的独立关键字之后（并跳过其后空白）的位置；未找到返回 -1。
+	 * 标记每个字符是否位于引号或注释之外的代码区段。
 	 */
-	private static int findLastKeywordEnd(CharSequence sql, int before, String keyword) {
+	private static boolean[] buildCodeMask(CharSequence sql) {
+		int len = sql.length();
+		boolean[] mask = new boolean[len];
+		Arrays.fill(mask, true);
+		int i = 0;
+		while (i < len) {
+			char c = sql.charAt(i);
+			char next = i + 1 < len ? sql.charAt(i + 1) : '\0';
+			if (c == '\'' || c == '"' || c == '`') {
+				mask[i] = false;
+				i++;
+				while (i < len) {
+					char ch = sql.charAt(i);
+					mask[i] = false;
+					if (ch == '\\' && c != '`' && i + 1 < len) {
+						i++;
+						mask[i] = false;
+						i++;
+						continue;
+					}
+					if (ch == c) {
+						if (i + 1 < len && sql.charAt(i + 1) == c) {
+							i++;
+							mask[i] = false;
+							i++;
+							continue;
+						}
+						i++;
+						break;
+					}
+					i++;
+				}
+			} else if (c == '-' && next == '-') {
+				mask[i] = false;
+				mask[i + 1] = false;
+				i += 2;
+				while (i < len && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') {
+					mask[i] = false;
+					i++;
+				}
+			} else if (c == '#') {
+				mask[i] = false;
+				i++;
+				while (i < len && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') {
+					mask[i] = false;
+					i++;
+				}
+			} else if (c == '/' && next == '*') {
+				mask[i] = false;
+				mask[i + 1] = false;
+				i += 2;
+				while (i < len) {
+					if (sql.charAt(i) == '*' && i + 1 < len && sql.charAt(i + 1) == '/') {
+						mask[i] = false;
+						mask[i + 1] = false;
+						i += 2;
+						break;
+					}
+					mask[i] = false;
+					i++;
+				}
+			} else {
+				i++;
+			}
+		}
+		return mask;
+	}
+
+	private static int nextPlaceholder(CharSequence sql, int from, boolean[] codeMask) {
+		for (int i = Math.max(from, 0); i < sql.length(); i++) {
+			if (sql.charAt(i) == '?' && codeMask[i]) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * 返回位于 before 之前、最近出现的独立关键字之后（并跳过其后空白）的位置；未找到返回 -1。
+	 * 关键字必须完整位于代码区段（引号与注释之外）。
+	 */
+	private static int findLastKeywordEnd(CharSequence sql, boolean[] codeMask, int before, String keyword) {
 		int length = keyword.length();
 		for (int i = before - length - 1; i >= 0; i--) {
+			if (!isCodeRegion(codeMask, i, length)) {
+				continue;
+			}
 			if (!matchesKeyword(sql, i, keyword)) {
 				continue;
 			}
@@ -123,6 +211,15 @@ public class NeParamTools {
 		return -1;
 	}
 
+	private static boolean isCodeRegion(boolean[] codeMask, int start, int length) {
+		for (int i = start; i < start + length; i++) {
+			if (!codeMask[i]) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	private static boolean matchesKeyword(CharSequence sql, int start, String keyword) {
 		if (start + keyword.length() > sql.length()) {
 			return false;
@@ -135,18 +232,24 @@ public class NeParamTools {
 		return true;
 	}
 
+	/**
+	 * 仅折叠引号与注释之外的连续空白；引号、行注释（-- 与 #）、块注释原样保留，
+	 * 行注释后的换行原样保留，避免后续 SQL 被并入注释。
+	 */
 	private static String normalizeWhitespaceOutsideQuotes(String sql) {
 		StringBuilder out = new StringBuilder(sql.length());
 		char quote = 0;
 		boolean lastWasSpace = false;
-		for (int i = 0; i < sql.length(); i++) {
+		int len = sql.length();
+		for (int i = 0; i < len; i++) {
 			char c = sql.charAt(i);
+			char next = i + 1 < len ? sql.charAt(i + 1) : '\0';
 			if (quote != 0) {
 				out.append(c);
-				if (c == '\\' && quote != '`' && i + 1 < sql.length()) {
+				if (c == '\\' && quote != '`' && i + 1 < len) {
 					out.append(sql.charAt(++i));
 				} else if (c == quote) {
-					if (i + 1 < sql.length() && sql.charAt(i + 1) == quote) {
+					if (i + 1 < len && sql.charAt(i + 1) == quote) {
 						out.append(quote);
 						i++;
 					} else {
@@ -159,15 +262,47 @@ public class NeParamTools {
 				quote = c;
 				out.append(c);
 				lastWasSpace = false;
-			} else if (Character.isWhitespace(c)) {
+				continue;
+			}
+			if ((c == '-' && next == '-') || c == '#') {
+				int end = (c == '-') ? i + 2 : i + 1;
+				while (end < len && sql.charAt(end) != '\n' && sql.charAt(end) != '\r') {
+					end++;
+				}
+				out.append(sql, i, end);
+				if (end < len) {
+					if (sql.charAt(end) == '\r' && end + 1 < len && sql.charAt(end + 1) == '\n') {
+						out.append("\r\n");
+						i = end + 1;
+					} else {
+						out.append(sql.charAt(end));
+						i = end;
+					}
+					// 换行已作为分隔符输出
+					lastWasSpace = true;
+				} else {
+					i = end - 1;
+					lastWasSpace = false;
+				}
+				continue;
+			}
+			if (c == '/' && next == '*') {
+				int end = sql.indexOf("*/", i + 2);
+				end = end < 0 ? len : end + 2;
+				out.append(sql, i, end);
+				i = end - 1;
+				lastWasSpace = false;
+				continue;
+			}
+			if (Character.isWhitespace(c)) {
 				if (!lastWasSpace) {
 					out.append(' ');
 					lastWasSpace = true;
 				}
-			} else {
-				out.append(c);
-				lastWasSpace = false;
+				continue;
 			}
+			out.append(c);
+			lastWasSpace = false;
 		}
 		return out.toString();
 	}

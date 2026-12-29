@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+### 行为修正（WP-2b 动态条件补丁）
+
+- `NeParamTools.handleSql` 定位 `AND`/`WHERE` 关键字与占位符时跳过引号与注释区段（`--`、`#`、块注释），修复字符串字面量或注释含关键字时条件被截断的问题。
+- 移除空值条件后的空白归一化不再折叠行注释后的换行，避免后续 `WHERE` 被并入注释导致过滤条件整体失效。
+- 链式 `ParameterBean` 中访问 `getParametes()`，或检测到旧 `NeParamList` 参数非空时抛 `IllegalStateException`，防止写入被静默忽略。
+- 补充“参数数量多于占位符时安全中断”的回归用例（Q3）。
+
 ### 行为修正（WP-3 日志脱敏与写操作语义）
 
 - 新增 `SqlLogger`：SQL 日志默认只输出 SQL 模板、参数个数与参数类型；新增开关 `ne4.sql.log-parameter-values`，默认 `false`，仅显式设为 `true` 时输出参数值。

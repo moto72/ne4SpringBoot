@@ -263,9 +263,11 @@ public class ParameterBean {
 	 * @return 按 SQL 占位符顺序排列的参数
 	 */
 	public List<Object> getParameters() {
-		List<Object> copy = phase == null
-				? new ArrayList<>(List.of(parametes.getParamValues()))
-				: new ArrayList<>(chainParameters);
+		if (phase != null) {
+			requireNoLegacyParameters("getParameters");
+			return Collections.unmodifiableList(new ArrayList<>(chainParameters));
+		}
+		List<Object> copy = new ArrayList<>(List.of(parametes.getParamValues()));
 		return Collections.unmodifiableList(copy);
 	}
 
@@ -275,7 +277,11 @@ public class ParameterBean {
 	 * @return 按 SQL 占位符顺序排列的参数数组
 	 */
 	public Object[] getParameterValues() {
-		return phase == null ? parametes.getParamValues() : chainParameters.toArray();
+		if (phase == null) {
+			return parametes.getParamValues();
+		}
+		requireNoLegacyParameters("getParameterValues");
+		return chainParameters.toArray();
 	}
 
 	/**
@@ -286,6 +292,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public NeParamList getParametes() {
+		requireLegacyMode("getParametes", "where(...)/and(...)/whereIf(...)/andIf(...) 与 getParameters()");
 		return parametes;
 	}
 	
@@ -441,6 +448,16 @@ public class ParameterBean {
 	private void requireLegacyMode(String method, String alternative) {
 		if (phase != null) {
 			throw new IllegalStateException(method + " 不能在链式查询中使用，请改用 " + alternative);
+		}
+	}
+
+	/**
+	 * 链式模式下若旧 NeParamList 容器中存在参数，说明有写入会被静默忽略，直接抛异常提示迁移。
+	 */
+	private void requireNoLegacyParameters(String method) {
+		if (parametes != null && parametes.getParamValues().length > 0) {
+			throw new IllegalStateException(method + " 检测到链式查询中写入了 NeParamList 参数容器，这些参数不会生效；"
+					+ "请改用 where(...)/and(...)/whereIf(...)/andIf(...) 绑定参数");
 		}
 	}
 

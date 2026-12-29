@@ -127,6 +127,58 @@ class DynamicConditionTest {
     }
 
     @Test
+    void handleSqlPreservesLineAndBlockComments() {
+        NeParamList line = NeParamList.makeParams().add((Object) null).add("B");
+        assertEquals("select * from t -- note\nwhere b = ?",
+                NeParamTools.handleSql("select * from t -- note\nwhere a = ? and b = ?", line));
+
+        NeParamList hash = NeParamList.makeParams().add((Object) null).add("B");
+        assertEquals("select * from t # note\nwhere b = ?",
+                NeParamTools.handleSql("select * from t # note\nwhere a = ? and b = ?", hash));
+
+        NeParamList block = NeParamList.makeParams().add((Object) null).add("B");
+        assertEquals("select * from t /* note */ where b = ?",
+                NeParamTools.handleSql("select * from t /* note */ where a = ? and b = ?", block));
+    }
+
+    @Test
+    void handleSqlSkipsKeywordsInsideQuotesAndComments() {
+        NeParamList only = NeParamList.makeParams().add((Object) null);
+        assertEquals("select * from t",
+                NeParamTools.handleSql("select * from t where name = 'x and y' or c = ?", only));
+
+        NeParamList where = NeParamList.makeParams().add((Object) null);
+        assertEquals("select * from t",
+                NeParamTools.handleSql("select * from t where name = 'x where y' or c = ?", where));
+
+        NeParamList comment = NeParamList.makeParams().add((Object) null).add("B");
+        assertEquals("select * from t where b = ?",
+                NeParamTools.handleSql("select * from t where /* and */ a = ? and b = ?", comment));
+
+        NeParamList lineComment = NeParamList.makeParams().add((Object) null).add("B");
+        assertEquals("select * from t -- and here\nwhere b = ?",
+                NeParamTools.handleSql("select * from t -- and here\nwhere a = ? and b = ?", lineComment));
+    }
+
+    @Test
+    void handleSqlStopsSafelyWhenParametersOutnumberPlaceholders() {
+        NeParamList params = NeParamList.makeParams().add("A").add("B").add("C");
+        assertEquals("select * from t where a = ? and b = ?",
+                NeParamTools.handleSql("select * from t where a = ? and b = ?", params));
+    }
+
+    @Test
+    void chainModeRejectsLegacyParameterContainerWrites() {
+        ParameterBean chained = ParameterBean.select("id").from("sample");
+        IllegalStateException error = assertThrows(IllegalStateException.class, chained::getParametes);
+        assertTrue(error.getMessage().contains("where"));
+
+        chained.setParametes(NeParamList.makeParams().add("x"));
+        assertThrows(IllegalStateException.class, chained::getParameterValues);
+        assertThrows(IllegalStateException.class, chained::getParameters);
+    }
+
+    @Test
     void legacyParamTypesAreDeprecatedWithGuidance() {
         assertTrue(NeParamTools.class.isAnnotationPresent(Deprecated.class));
         assertTrue(NeParamList.class.isAnnotationPresent(Deprecated.class));
