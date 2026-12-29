@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+### 行为修正（WP-3 日志脱敏与写操作语义）
+
+- 新增 `SqlLogger`：SQL 日志默认只输出 SQL 模板、参数个数与参数类型；新增开关 `ne4.sql.log-parameter-values`，默认 `false`，仅显式设为 `true` 时输出参数值。
+- `NeParamList.toString()` 只输出参数数量。
+- `update`、`updateTemplate`、`deleteById` 对空对象、空主键统一抛 `IllegalArgumentException`；`IBaseService` 新增 `updateOrThrow(DataModel)`，受影响行数不为 1 时抛 `NEServiceException`。
+- `LockUtil.asserts` 标记 `@Deprecated`，Javadoc 指向 `updateOrThrow`。
+
 ### 行为修正（WP-2 动态条件与查询入口）
 
 - 链式 `ParameterBean` 中混用旧拼接方法（`selectSQL`/`fromSQL`/`sqlAppend`/`sqlParameterAppend`/`sqlParametersAppend`/`sqlAppendLike`/`sqlAppendMoreLike`）抛 `IllegalStateException`，异常信息写明 `whereIf`/`andIf` 等替代方案；旧模式行为不变。

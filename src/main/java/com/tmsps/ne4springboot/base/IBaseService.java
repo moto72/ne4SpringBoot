@@ -115,6 +115,23 @@ public interface IBaseService {
 	 */
 	public int updateTemplate(DataModel obj);
 
+	/**
+	 * 执行全量更新，并在受影响行数不为 1 时抛出异常。
+	 *
+	 * @param obj 待更新对象
+	 * @return 受影响行数（恒为 1）
+	 * @throws IllegalArgumentException obj 为空或主键为空时抛出
+	 * @throws com.tmsps.ne4springboot.exception.NEServiceException 受影响行数不为 1 时抛出
+	 */
+	default int updateOrThrow(DataModel obj) {
+		int rows = update(obj);
+		if (rows != 1) {
+			throw new com.tmsps.ne4springboot.exception.NEServiceException(
+					"更新失败：预期影响 1 行，实际 " + rows + " 行");
+		}
+		return rows;
+	}
+
 	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras);
 
 	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect);

@@ -23,6 +23,7 @@ import com.tmsps.ne4springboot.exception.NEServiceException;
 import com.tmsps.ne4springboot.orm.ClassUtil;
 import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.ORMUtil;
+import com.tmsps.ne4springboot.orm.SqlLogger;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.page.Page;
 import com.tmsps.ne4springboot.orm.param.NeParamList;
@@ -94,7 +95,7 @@ public class BaseMySQLService implements IBaseService {
 		final List<Object> vals = ClassUtil.getInsertableValues(model);
 		// 根据Bean生成插入语句
 		String sql = MySQLUtil.getInsSQL(model.getClass());
-		log.debug("SQL-:{}, {}", sql, vals.toArray());
+		SqlLogger.debug("save", sql, vals.toArray());
 		return jdbcTemplate.update(sql, vals.toArray());
 	}
 
@@ -145,7 +146,7 @@ public class BaseMySQLService implements IBaseService {
 		}
 		// 根据Bean生成插入语句
 		String sql = MySQLUtil.getTemplateInsSQL(ClassUtil.getTableName(model.getClass()), propertys);
-		log.debug("SQL-:{}, {}", sql, vals.toArray());
+		SqlLogger.debug("saveTemplate", sql, vals.toArray());
 		return jdbcTemplate.update(sql, vals.toArray());
 	}
 
@@ -178,7 +179,7 @@ public class BaseMySQLService implements IBaseService {
 			return null;
 		}
 		String sql = MySQLUtil.getSelectSQL(clazz, false);
-		log.debug("SQL-:{}, {}", sql, idVal);
+		SqlLogger.debug("findById", sql, new Object[] { idVal });
 		return jdbcTemplate.query(sql, new ResultSetExtractor<T>() {
 			public T extractData(ResultSet rs) throws SQLException, DataAccessException {
 				while (rs.next()) {
@@ -319,50 +320,51 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public int deleteById(Object id, Class<? extends DataModel> clazz) {
-		// 主键为空，无法查询，返回null
+		// 主键为空属于非法参数，统一抛出 IllegalArgumentException
 		if (ChkUtil.isNull(id)) {
-			log.error("主键为null,无法删除");
-			return -1;
+			throw new IllegalArgumentException("主键不能为空，无法删除");
 		}
 		String sql = MySQLUtil.getDelRealSQL(clazz);
-		log.debug("SQL-:{}, {}", sql, id);
+		SqlLogger.debug("deleteById", sql, new Object[] { id });
 		return jdbcTemplate.update(sql, id);
 	}
 
 	@Override
 	public int update(DataModel obj) {
 		if (ChkUtil.isNull(obj)) {
-			log.error("update faile , the data can not null !");
-			return 0;
-		} else {
-			String sql = MySQLUtil.getUpdateSQL(obj.getClass());
-			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPkAndUpdateable(obj);
-			List<Object> vals = new ArrayList<Object>();
-			clsky.entrySet().forEach(entry -> {
-				vals.add(entry.getValue());
-			});
-			Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
-			vals.add(pkVal);
-			log.debug("sql-:{}, {}", sql, vals);
-			return jdbcTemplate.update(sql, vals.toArray());
+			throw new IllegalArgumentException("更新对象不能为空");
 		}
+		Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
+		if (ChkUtil.isNull(pkVal)) {
+			throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+		}
+		String sql = MySQLUtil.getUpdateSQL(obj.getClass());
+		final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPkAndUpdateable(obj);
+		List<Object> vals = new ArrayList<Object>();
+		clsky.entrySet().forEach(entry -> {
+			vals.add(entry.getValue());
+		});
+		vals.add(pkVal);
+		SqlLogger.debug("update", sql, vals.toArray());
+		return jdbcTemplate.update(sql, vals.toArray());
 	}
 
 	@Override
 	public int updateTemplate(DataModel obj) {
 		if (ChkUtil.isNull(obj)) {
-			log.error("修改失败！对象不允许为空！");
-			return -1;
-		} else {
-			String sql = MySQLUtil.getChangeUpdateSQL(obj);
-			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
-			List<Object> vals = new ArrayList<Object>();
-			clsky.forEach((key, value) -> vals.add(value));
-			Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
-			vals.add(pkVal);
-			log.debug("sql-:{} with {}", sql, vals);
-			return jdbcTemplate.update(sql, vals.toArray());
+			throw new IllegalArgumentException("更新对象不能为空");
 		}
+		Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
+		if (ChkUtil.isNull(pkVal)) {
+			throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+		}
+		String sql = MySQLUtil.getChangeUpdateSQL(obj);
+		final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
+		List<Object> vals = new ArrayList<Object>();
+		clsky.forEach((key, value) -> vals.add(value));
+		vals.add(pkVal);
+		SqlLogger.debug("updateTemplate", sql, vals.toArray());
+		return jdbcTemplate.update(sql, vals.toArray());
 	}
 
 	@Override
@@ -389,7 +391,7 @@ public class BaseMySQLService implements IBaseService {
 		List<Object> objs = new ArrayList<Object>(Arrays.asList(paras));
 		objs.add((pageNumber - 1) * pageSize < 0 ? 0 : (pageNumber - 1) * pageSize);
 		objs.add(pageSize);
-		log.debug("SQL-:{} with {}", sql, objs);
+		SqlLogger.debug("pageinate", sql, objs.toArray());
 		List<Map<String, Object>> result = jdbcTemplate.queryForList(sql, objs.toArray());
 		return new Page(result, pageNumber, pageSize, totalPage, ((Number) totalRow).intValue());
 	}
@@ -436,7 +438,7 @@ public class BaseMySQLService implements IBaseService {
 	@Override
 	public List<Map<String, Object>> findList(String sql, NeParamList params) {
 		String endSql = NeParamTools.handleSql(sql, params);
-		log.debug("{},{}", endSql, params.toString());
+		SqlLogger.debug("findList", endSql, params.getParamValues());
 		return jdbcTemplate.queryForList(endSql, params.getParamValues());
 	}
 
@@ -449,7 +451,7 @@ public class BaseMySQLService implements IBaseService {
 	@Override
 	public <T> T queryForObject(String sql, NeParamList params, Class<T> requiredType) {
 		String endSql = NeParamTools.handleSql(sql, params);
-		log.debug("{},{}", endSql, params.toString());
+		SqlLogger.debug("queryForObject", endSql, params.getParamValues());
 		return getJdbcTemplate().queryForObject(endSql, requiredType, params.getParamValues());
 	}
 }

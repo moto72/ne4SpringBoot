@@ -71,12 +71,11 @@ public class NeParamList {
         return new NeParamList();
     }
 
+    /**
+     * 只输出参数数量，不输出任何参数值，避免敏感数据进入日志。
+     */
     @Override
     public String toString() {
-        StringBuilder sb = new StringBuilder("[ ");
-        for (Object value : paramValueList) {
-            sb.append(value).append(StrUtil.SPACE);
-        }
-        return sb.append(']').toString();
+        return "NeParamList{parameterCount=" + paramValueList.size() + "}";
     }
 }
