@@ -12,6 +12,8 @@ import java.lang.annotation.Target;
  * @Description: 防止重复提交的Token
  * @author: zhangwei(Mr.z).396033084@qq.com @date： 2024/02/19
  * @Copyright: 行歌信息
+ * <p>当前状态：仅为元数据注解，框架尚未实现防重复提交拦截；使用本注解不会阻止重复请求，
+ * 业务需自行实现基于 Token 的幂等/防重控制（计划在后续阶段落地）。</p>
  */
 @Inherited
 @Target(ElementType.METHOD)

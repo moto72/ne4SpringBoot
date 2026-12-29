@@ -12,6 +12,18 @@ import com.tmsps.ne4springboot.orm.model.DataModel;
 import cn.hutool.core.util.StrUtil;
 import lombok.extern.slf4j.Slf4j;
 
+/**
+ * SQL Server 方言 SQL 工具（历史遗留）。
+ * <p>
+ * 与 {@link MySQLUtil} 的差异：仅 {@link #getCntSql(String)} 与 {@link #fillPojoByResultSet} 已委托
+ * MySQL 版统一实现；{@code getPageSQL(int, String, String, String)} 使用 SQL Server 的
+ * {@code TOP}/{@code row_number()} 分页语法，与 MySQL 版 {@code LIMIT ?,?} 不同；
+ * 其余 SQL 生成逻辑仍沿用 MySQL 语法（反引号引用标识符等），未针对 SQL Server 做完整适配，
+ * 且框架的 {@code BaseMySQLService} 不会按数据源自动切换方言。新代码请直接使用 {@link MySQLUtil} 或按方言手写 SQL。
+ *
+ * @deprecated 仅保留兼容，请迁移到 {@link MySQLUtil} 或按实际数据源生成方言 SQL。
+ */
+@Deprecated(forRemoval = false, since = "4.2.0.1")
 @Slf4j
 public class SqlServerUtil {
 

@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+### 工程化与文档（WP-6 文档、测试与门禁）
+
+- 《框架使用手册》更新：《框架使用手册》中 `@NeStatus`、`@NeVersion`、`@Permissions`、`@NeTokenCheck`、`@Uniqueness` 明确标注“当前仅为元数据、框架未实现”；补充 4.2.0.x 行为开关与生效范围、`updateOrThrow`、`handleSql` 支持范围、`ChkUtil`/`WebUtil`/`FileUtil`/`UploadUtil`/`DistUtil`/`MD5Util`/`LockUtil` 行为说明与旧 API 迁移清单。
+- `Permissions`、`NeTokenCheck`、`NeVersion`、`NeStatus`、`Uniqueness` 注解 Javadoc 同步标注“仅为元数据、框架未实现”。
+- `src/test/resources/application.properties` 删除内网 IP 与明文口令，改为环境变量占位（`NE4_TEST_DB_URL`/`NE4_TEST_DB_USER`/`NE4_TEST_DB_PASSWORD`），驱动类名改为 `com.mysql.cj.jdbc.Driver`。
+- `MySQLTest`、`ModelTest`、`NeParamTest`、`ResultBeanTest` 补齐断言，不再仅打印控制台输出。
+- 新增 `.github/workflows/ci.yml`：JDK 21 构建与测试（`mvn -B clean verify`）、gitleaks 密钥扫描、OSV-Scanner 依赖漏洞扫描。
+- `maven-surefire-plugin` 通过 `argLine` 显式挂载 Mockito agent（`mockito-core` 5.24.0），消除 JDK 21 动态加载警告。
+- 方言类 `DMSQLUtil`、`RDJCSQLUtil`、`SqlServerUtil` 标记 `@Deprecated`，Javadoc 写明与 `MySQLUtil` 的差异（S5）。
+
 ### 行为修正（WP-5 工具类与 API 细节）
 
 - `ChkUtil.getInteger` 捕获 `NumberFormatException` 并做 `int` 范围校验，格式非法或越界时返回默认值（`getInteger("99999999999")` 不再抛异常）。

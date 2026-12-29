@@ -1,5 +1,9 @@
 package com.tmsps.ne4SpringBoot.test.model;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,10 +14,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.tmsps.ne4springboot.annotation.UpdateIgnore;
 import com.tmsps.ne4springboot.orm.ClassUtil;
-
-import cn.hutool.core.lang.Console;
 
 /**
  *	@ClassName: ModelTest
@@ -26,64 +30,87 @@ public class ModelTest {
 	app_user user = new app_user()
 			.setUser_id(1234567890L)
 			.setUser_name("管理员")
-			.setRegistration_time(LocalDateTime.now())
+			.setRegistration_time(LocalDateTime.of(2026, 1, 2, 3, 4, 5))
 			.setSort(0)
 			.setCreated(System.currentTimeMillis())
 			.setStatus(1);
-	
+
 	@Test
 	public void classTest() {
-		Console.log("app_user tableName: {}", ClassUtil.getTableName(app_user.class));
+		assertEquals("app_user", ClassUtil.getTableName(app_user.class));
 	}
-	
+
 	@Test
 	public void jsonTest() {
-		Console.log("app_user toJsonString: {}", user.toJsonString());
+		JSONObject json = JSON.parseObject(user.toJsonString());
+		assertEquals("1234567890", json.getString("user_id"));
+		assertEquals("管理员", json.getString("user_name"));
+		assertEquals(1, json.getIntValue("status"));
+		assertFalse(json.containsKey("PK"));
+		assertFalse(json.containsKey("tableName"));
 	}
-	
+
 	@Test
 	public void fieldNameTest() {
-		List<String> columns = ClassUtil.getPropertyName(app_user.class);
-		Console.log("columns: {}", columns);
+		assertEquals(List.of("user_id", "user_name", "registration_time", "sort", "created", "status"),
+				ClassUtil.getPropertyName(app_user.class));
 	}
-	
+
 	@Test
 	public void getValues() {
 		List<Object> values = ClassUtil.getValuesPar(user);
-		Console.log("values: {}", values);
+		assertEquals(6, values.size());
+		assertEquals(1234567890L, values.get(0));
+		assertEquals("管理员", values.get(1));
+		assertEquals(LocalDateTime.of(2026, 1, 2, 3, 4, 5), values.get(2));
+		assertEquals(0, values.get(3));
+		assertEquals(user.getCreated(), values.get(4));
+		assertEquals(1, values.get(5));
 	}
-	
+
 	@Test
 	public void toJSON() {
-		app_user user = new app_user().setUser_id(2333L);
-		app_user user1 = new app_user().setUser_id(1234567890L)
+		app_user first = new app_user().setUser_id(2333L);
+		app_user second = new app_user().setUser_id(1234567890L)
 				.setUser_name("管理员")
 				.setRegistration_time(LocalDateTime.now())
 				.setSort(0)
 				.setCreated(System.currentTimeMillis())
 				.setStatus(1);
 		List<app_user> list = new ArrayList<>();
-		list.add(user);
-		list.add(user1);
-		Console.log("user to Json:{}", user1.toJsonString());
-		Console.log("users to Json:{}", JSON.toJSONString(list));
-		Console.log("user to JsonAllString:{}", user1.toAllStringJson());
+		list.add(first);
+		list.add(second);
+
+		assertEquals("2333", JSON.parseObject(first.toJsonString()).getString("user_id"));
+		assertEquals("1234567890", JSON.parseObject(second.toJsonString()).getString("user_id"));
+		JSONArray array = JSON.parseArray(JSON.toJSONString(list));
+		assertEquals(2, array.size());
+		assertEquals("2333", array.getJSONObject(0).getString("user_id"));
+		assertTrue(array.getJSONObject(1).containsKey("user_name"));
+
+		JSONObject allJson = JSON.parseObject(second.toAllStringJson());
+		assertEquals("1", allJson.getString("status"));
+		assertEquals("0", allJson.getString("sort"));
 	}
-	
+
 	@Test
 	public void mapJson() {
 		Map<String, Object> data = new HashMap<>();
 		data.put("id", 1638790012801781761L);
-		Console.error("map :{}", JSON.toJSONString(data));
+		assertEquals("{\"id\":1638790012801781761}", JSON.toJSONString(data));
 	}
-	
+
 	@Test
 	public void collection() {
-		System.err.println(Arrays.asList(new String[] {"tableName","PK"}));
+		List<String> columns = Arrays.asList("tableName", "PK");
+		assertEquals(2, columns.size());
+		assertEquals("tableName", columns.get(0));
+		assertEquals("PK", columns.get(1));
 	}
-	
+
 	@Test
 	public void getTargetA() {
-		System.err.println(ClassUtil.getTargetAnnotationPropertyName(app_user.class, UpdateIgnore.class));
+		assertEquals(List.of("sort", "created"),
+				ClassUtil.getTargetAnnotationPropertyName(app_user.class, UpdateIgnore.class));
 	}
 }

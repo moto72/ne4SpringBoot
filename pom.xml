@@ -43,6 +43,7 @@
         <spring-boot.version>4.2.0</spring-boot.version>
         <fastjson2.version>2.0.64</fastjson2.version>
         <hutool.version>5.8.47</hutool.version>
+        <mockito.version>5.24.0</mockito.version>
         <central-publishing-maven-plugin.version>0.11.0</central-publishing-maven-plugin.version>
         <central.autoPublish>false</central.autoPublish>
         <central.waitUntil>validated</central.waitUntil>
@@ -126,6 +127,10 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.3</version>
+                <configuration>
+                    <!-- 显式挂载 Mockito agent，消除 JDK 21 动态加载警告 -->
+                    <argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

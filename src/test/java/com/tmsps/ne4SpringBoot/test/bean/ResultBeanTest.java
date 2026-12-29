@@ -1,12 +1,15 @@
 package com.tmsps.ne4SpringBoot.test.bean;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import org.junit.jupiter.api.Test;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.tmsps.ne4springboot.bean.ResultBean;
 import com.tmsps.ne4springboot.bean.SwapBean;
 import com.tmsps.ne4springboot.util.JsonUtil;
-
-import cn.hutool.core.lang.Console;
 
 /**
  *	@ClassName: ResultBeanTest
@@ -19,14 +22,22 @@ public class ResultBeanTest {
 	@Test
 	public void resultBean() {
 		SwapBean swap = new SwapBean().setCode("x200").setMsg("操作完成");
-		Console.error(JsonUtil.toJsonString(swap));
-		Console.error(JsonUtil.toAllStringJson(swap));
-		Console.error(swap.toString());
-		Console.error(swap.toJsonString());
-		//Console.error(SwapBean.x4200().hashCode());
+		JSONObject swapJson = JSON.parseObject(JsonUtil.toJsonString(swap));
+		assertEquals("x200", swapJson.getString("code"));
+		assertEquals("操作完成", swapJson.getString("msg"));
+		assertEquals(swap.toJsonString(), JsonUtil.toJsonString(swap));
+		assertTrue(swap.toString().contains("x200"));
+		JSONObject swapAll = JSON.parseObject(JsonUtil.toAllStringJson(swap));
+		assertEquals("x200", swapAll.getString("code"));
+		assertEquals("操作完成", swapAll.getString("msg"));
 
-		ResultBean rsult = new ResultBean().setResult(true).setMsg("OK");
-		System.err.println(JsonUtil.toJsonString(rsult));
-		System.err.println(JsonUtil.toAllStringJson(rsult));
+		ResultBean result = new ResultBean().setResult(true).setMsg("OK");
+		JSONObject resultJson = JSON.parseObject(JsonUtil.toJsonString(result));
+		assertTrue(resultJson.getBooleanValue("result"));
+		assertEquals("OK", resultJson.getString("msg"));
+		JSONObject resultAll = JSON.parseObject(JsonUtil.toAllStringJson(result));
+		assertEquals("true", resultAll.getString("result"));
+		assertTrue(result.getResult());
+		assertEquals("OK", result.getMsg());
 	}
 }

@@ -11,6 +11,8 @@ import java.lang.annotation.Target;
  *	@author: zhangwei(Administrator).396033084@qq.com
  *	@date： 2022/09/02
  *	@Copyright: 行歌信息	
+ *	<p>当前状态：仅为元数据注解，框架尚未实现方法级权限校验；使用本注解不会触发任何鉴权行为，
+ *	业务需自行通过拦截器/切面读取注解执行权限控制（计划在后续阶段落地）。</p>
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
