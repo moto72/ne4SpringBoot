@@ -8,7 +8,7 @@
 
 - 将传递依赖 `org.apache.tomcat.embed:tomcat-embed-core`、`tomcat-embed-el`、`tomcat-embed-websocket` 统一覆盖为 `11.0.29`（Spring Boot 4.2.0 BOM 原管理为 `11.0.27`；`tomcat-annotations-api` 当前不在依赖树中），修复 CRITICAL 漏洞 `CVE-2026-118028` / `GHSA-hjgg-fgrg-v37h`（Apache Tomcat RewriteValve `[F]`/`[G]`/`[R]` 规则匹配不停止处理）；仅调整构件版本，不改变任何行为语义。后续升级 Spring Boot 时若 BOM 已包含 `>= 11.0.29`，可移除该覆盖。
 
-  > 该覆盖仅作用于本仓库自身的构建与测试。使用 ne4SpringBoot 的下游项目需在自身 `dependencyManagement` 中覆盖 `org.apache.tomcat.embed:tomcat-embed-core` 至 `11.0.29`，或升级到已同步该版本的 Spring Boot；否则下游仍会解析到受影响版本。
+  > 该覆盖仅作用于本仓库自身的构建与测试。本仓库已将 `org.apache.tomcat.embed:tomcat-embed-core`、`tomcat-embed-el`、`tomcat-embed-websocket` 三个构件统一覆盖为 `11.0.29`；使用 ne4SpringBoot 的下游项目需在自身 `dependencyManagement` 中一并覆盖这三个构件至 `11.0.29`，或升级到已同步该版本的 Spring Boot，否则下游仍会解析到受影响版本。若下游只覆盖 `tomcat-embed-core`，会出现 core `11.0.29` 与 el/websocket `11.0.27` 的组件混用。
 
 ### 其它收口（第四轮 R-3/R-4/R-5）
 
