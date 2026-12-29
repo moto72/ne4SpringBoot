@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 阶段 2 新特性（默认保持既有行为）
+
+- WP-2.1：新增 `Ne4AutoConfiguration` 与 `Ne4Properties`（前缀 `ne4`），经 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 自动注册；四个既有开关改由自动配置从 Spring `Environment` 统一注入，未构造 `BaseMySQLService`（仅用静态工具类或自定义 `IBaseService`）时 `application.yml` 开关同样生效。未配置任何 `ne4.*` 时默认值与优先级（Environment > 系统属性 > 环境变量 > 默认值）保持不变。
+
 ### 依赖安全
 
 - 将传递依赖 `org.apache.tomcat.embed:tomcat-embed-core`、`tomcat-embed-el`、`tomcat-embed-websocket` 统一覆盖为 `11.0.29`（Spring Boot 4.2.0 BOM 原管理为 `11.0.27`；`tomcat-annotations-api` 当前不在依赖树中），修复 CRITICAL 漏洞 `CVE-2026-118028` / `GHSA-hjgg-fgrg-v37h`（Apache Tomcat RewriteValve `[F]`/`[G]`/`[R]` 规则匹配不停止处理）；仅调整构件版本，不改变任何行为语义。后续升级 Spring Boot 时若 BOM 已包含 `>= 11.0.29`，可移除该覆盖。
