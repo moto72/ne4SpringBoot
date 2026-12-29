@@ -35,6 +35,8 @@ public class Ne4Properties {
 		private Boolean strictMapping = Boolean.TRUE;
 		private Boolean inheritedFields = Boolean.TRUE;
 		private Boolean strictArguments = Boolean.TRUE;
+		private Boolean safePaging = Boolean.FALSE;
+		private Integer maxPageSize = 1000;
 
 		public Boolean getStrictMapping() {
 			return strictMapping;
@@ -58,6 +60,22 @@ public class Ne4Properties {
 
 		public void setStrictArguments(Boolean strictArguments) {
 			this.strictArguments = strictArguments;
+		}
+
+		public Boolean getSafePaging() {
+			return safePaging;
+		}
+
+		public void setSafePaging(Boolean safePaging) {
+			this.safePaging = safePaging;
+		}
+
+		public Integer getMaxPageSize() {
+			return maxPageSize;
+		}
+
+		public void setMaxPageSize(Integer maxPageSize) {
+			this.maxPageSize = maxPageSize;
 		}
 	}
 

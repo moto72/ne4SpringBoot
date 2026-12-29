@@ -23,6 +23,8 @@ public class Page implements Serializable {
 	private int pageSize = 20;
 	private int totalPage = 1;
 	private int totalRow = 0;
+	/** 精确总行数（long），避免大表 COUNT 在 totalRow 的 int 上溢出。 */
+	private long total = 0L;
 	//是否第一页
 	private boolean isFrist = false;
 	//是否最后一页
@@ -45,6 +47,7 @@ public class Page implements Serializable {
 		this.pageSize = pageSize;
 		this.totalPage = totalPage;
 		this.totalRow = totalRow;
+		this.total = totalRow;
 		/**
 		 * @author zhangwei 2022/09/09
 		 */
@@ -52,6 +55,15 @@ public class Page implements Serializable {
 		this.isLast = (pageNumber == totalPage);
 		this.isHavePrevious = (pageNumber > 1);
 		this.isHaveNext = (pageNumber < totalPage);
+	}
+
+	/**
+	 * 支持 long 总行数的构造器：{@link #total} 保存精确值，历史字段 {@link #totalRow} 按 int 范围饱和转换。
+	 */
+	public Page(List<Map<String, Object>> result, int pageNumber, int pageSize, int totalPage, long totalRow) {
+		this(result, pageNumber, pageSize, totalPage,
+				totalRow > Integer.MAX_VALUE ? Integer.MAX_VALUE : totalRow < Integer.MIN_VALUE ? Integer.MIN_VALUE : (int) totalRow);
+		this.total = totalRow;
 	}
 
 	public String toJsonString() {

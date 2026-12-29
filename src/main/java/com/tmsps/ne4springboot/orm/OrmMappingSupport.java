@@ -39,12 +39,22 @@ public final class OrmMappingSupport {
 	/** 写操作参数校验开关：true（默认）非法参数抛 IllegalArgumentException，false 退回旧返回值并 WARN。 */
 	public static final String STRICT_ARGUMENTS_PROPERTY = "ne4.orm.strict-arguments";
 
+	/** 安全分页开关：false（默认）保持旧行为；true 时启用 COUNT 子查询包装、ORDER BY 剥离与页大小上限。 */
+	public static final String SAFE_PAGING_PROPERTY = "ne4.orm.safe-paging";
+
+	/** 安全分页单页最大记录数，默认 1000；仅 safe-paging=true 时生效。 */
+	public static final String MAX_PAGE_SIZE_PROPERTY = "ne4.orm.max-page-size";
+
+	private static final int DEFAULT_MAX_PAGE_SIZE = 1000;
+
 	private static final org.springframework.core.convert.ConversionService CONVERSION_SERVICE = DefaultConversionService
 			.getSharedInstance();
 
 	private static volatile Boolean strictMappingOverride;
 	private static volatile Boolean inheritedFieldsOverride;
 	private static volatile Boolean strictArgumentsOverride;
+	private static volatile Boolean safePagingOverride;
+	private static volatile Integer maxPageSizeOverride;
 
 	private OrmMappingSupport() {
 	}
@@ -99,6 +109,49 @@ public final class OrmMappingSupport {
 	}
 
 	/**
+	 * 当前是否启用安全分页。优先级同 {@link #isStrictMapping()}，默认 false（关闭时与旧行为逐字节一致）。
+	 */
+	public static boolean isSafePaging() {
+		Boolean override = safePagingOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(SAFE_PAGING_PROPERTY, "NE4_ORM_SAFE_PAGING", false);
+	}
+
+	/**
+	 * 安全分页单页最大记录数。优先级同 {@link #isStrictMapping()}，默认 1000。
+	 */
+	public static int getMaxPageSize() {
+		Integer override = maxPageSizeOverride;
+		if (override != null) {
+			return override.intValue();
+		}
+		String value = System.getProperty(MAX_PAGE_SIZE_PROPERTY);
+		if (value == null) {
+			value = System.getenv("NE4_ORM_MAX_PAGE_SIZE");
+		}
+		if (value == null || value.trim().isEmpty()) {
+			return DEFAULT_MAX_PAGE_SIZE;
+		}
+		try {
+			return Integer.parseInt(value.trim());
+		} catch (NumberFormatException e) {
+			return DEFAULT_MAX_PAGE_SIZE;
+		}
+	}
+
+	/** 静态 setter：直接指定安全分页开关。 */
+	public static void setSafePaging(boolean enabled) {
+		safePagingOverride = Boolean.valueOf(enabled);
+	}
+
+	/** 静态 setter：直接指定安全分页单页最大记录数。 */
+	public static void setMaxPageSize(int maxPageSize) {
+		maxPageSizeOverride = Integer.valueOf(maxPageSize);
+	}
+
+	/**
 	 * 从 Spring {@link Environment} 读取 {@code ne4.orm.*} 开关；未配置的键清除静态覆盖，
 	 * 回退到系统属性/环境变量/默认值。
 	 * <p>
@@ -113,6 +166,8 @@ public final class OrmMappingSupport {
 		strictMappingOverride = parseBoolean(environment.getProperty(STRICT_MAPPING_PROPERTY));
 		inheritedFieldsOverride = parseBoolean(environment.getProperty(INHERITED_FIELDS_PROPERTY));
 		strictArgumentsOverride = parseBoolean(environment.getProperty(STRICT_ARGUMENTS_PROPERTY));
+		safePagingOverride = parseBoolean(environment.getProperty(SAFE_PAGING_PROPERTY));
+		maxPageSizeOverride = parseInteger(environment.getProperty(MAX_PAGE_SIZE_PROPERTY));
 		// 继承开关可能变化：失效缓存；元数据键同时包含开关状态，即使走系统属性也会命中正确状态
 		EntityMetadataCache.clear();
 	}
@@ -122,6 +177,17 @@ public final class OrmMappingSupport {
 			return null;
 		}
 		return Boolean.valueOf(!"false".equalsIgnoreCase(value.trim()));
+	}
+
+	private static Integer parseInteger(String value) {
+		if (value == null || value.trim().isEmpty()) {
+			return null;
+		}
+		try {
+			return Integer.valueOf(value.trim());
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	private static boolean readBoolean(String property, String envName, boolean defaultValue) {

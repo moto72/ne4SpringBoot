@@ -387,8 +387,24 @@ public class BaseMySQLService implements IBaseService {
 		return jdbcTemplate.update(sql, vals.toArray());
 	}
 
+	/**
+	 * 分页查询（自动 COUNT）。
+	 * <p>
+	 * 默认（{@code ne4.orm.safe-paging=false}）保持历史行为，生成的 SQL 与参数逐字节不变。
+	 * 开启安全分页（{@code ne4.orm.safe-paging=true}）后：
+	 * <ul>
+	 * <li>COUNT 改为 {@code SELECT COUNT(*) FROM (select ... sqlExceptSelect 去掉顶层 ORDER BY) ne4_count}
+	 * 的子查询包装（正确处理 GROUP BY）；可通过覆写 {@link #countSql(String, String)} 自定义；</li>
+	 * <li>{@code sqlExceptSelect} 含顶层 {@code LIMIT} 时抛 {@link IllegalArgumentException}，不再生成双 LIMIT；</li>
+	 * <li>{@code pageSize} 超过 {@code ne4.orm.max-page-size}（默认 1000）时抛 {@link IllegalArgumentException}；</li>
+	 * <li>{@link Page#getTotal()} 以 long 返回精确总行数，{@link Page#getTotalRow()} 按 int 范围饱和保留兼容。</li>
+	 * </ul>
+	 */
 	@Override
 	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
+		if (OrmMappingSupport.isSafePaging()) {
+			return safePageinate(pageNumber, pageSize, select, sqlExceptSelect, paras);
+		}
 		if (pageNumber < 1 || pageSize < 1) {
 			log.error("当前页面页数和页面记录展示条数不能小于1");
 			return new Page(pageNumber, pageSize);
@@ -416,8 +432,15 @@ public class BaseMySQLService implements IBaseService {
 		return new Page(result, pageNumber, pageSize, totalPage, ((Number) totalRow).intValue());
 	}
 
+	/**
+	 * 无参数分页查询；安全分页开关语义见
+	 * {@link #pageinate(int, int, String, String, Object...)}。
+	 */
 	@Override
 	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect) {
+		if (OrmMappingSupport.isSafePaging()) {
+			return safePageinate(pageNumber, pageSize, select, sqlExceptSelect, new Object[0]);
+		}
 		if (pageNumber < 1 || pageSize < 1) {
 			log.error("当前页面页数和页面记录展示条数不能小于1");
 			return new Page(pageNumber, pageSize);
@@ -438,6 +461,151 @@ public class BaseMySQLService implements IBaseService {
 		log.debug("SQL-:{}", sql);
 		List<Map<String, Object>> result = jdbcTemplate.queryForList(sql, (pageNumber - 1) * pageSize < 0 ? 0 : (pageNumber - 1) * pageSize, pageSize);
 		return new Page(result, pageNumber, pageSize, totalPage, ((Number) totalRow).intValue());
+	}
+
+	/**
+	 * 安全分页的 COUNT 语句入口（可覆写）：默认把完整查询包装为子查询并剥离顶层 ORDER BY，
+	 * 兼容 GROUP BY / DISTINCT 等场景。
+	 *
+	 * @param select 查询列部分
+	 * @param sqlExceptSelect FROM 及其后部分
+	 * @return COUNT 语句
+	 */
+	protected String countSql(String select, String sqlExceptSelect) {
+		return "SELECT COUNT(*) FROM (" + select + " " + stripTopLevelOrderBy(sqlExceptSelect) + ") ne4_count";
+	}
+
+	private Page safePageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object[] paras) {
+		if (pageNumber < 1 || pageSize < 1) {
+			log.error("当前页面页数和页面记录展示条数不能小于1");
+			return new Page(pageNumber, pageSize);
+		}
+		int maxPageSize = OrmMappingSupport.getMaxPageSize();
+		if (pageSize > maxPageSize) {
+			throw new IllegalArgumentException("pageSize 超过安全分页上限: " + maxPageSize);
+		}
+		if (findTopLevelKeyword(sqlExceptSelect, "limit") >= 0) {
+			throw new IllegalArgumentException("sqlExceptSelect 已包含 LIMIT，安全分页不支持重复分页子句");
+		}
+		String countStatement = countSql(select, sqlExceptSelect);
+		Object[] countArgs = paras == null ? new Object[0] : paras;
+		Long totalRowValue = countArgs.length == 0
+				? jdbcTemplate.queryForObject(countStatement, Long.class)
+				: jdbcTemplate.queryForObject(countStatement, Long.class, countArgs);
+		long totalRow = totalRowValue == null ? 0L : totalRowValue.longValue();
+		long totalPageLong = totalRow / pageSize + (totalRow % pageSize == 0 ? 0 : 1);
+		int totalPage = (int) Math.min(Integer.MAX_VALUE, totalPageLong);
+		log.debug("The TotalPage is : {}", totalPage);
+		String sql = MySQLUtil.getPageSQL(select, sqlExceptSelect);
+		pageNumber = totalPage == 0 ? 1 : Math.min(pageNumber, totalPage);
+		List<Object> objs = new ArrayList<Object>();
+		if (countArgs.length > 0) {
+			objs.addAll(Arrays.asList(countArgs));
+		}
+		long offset = (long) (pageNumber - 1) * pageSize;
+		objs.add(offset < 0 ? 0L : offset);
+		objs.add(pageSize);
+		SqlLogger.debug("pageinate", sql, objs.toArray());
+		List<Map<String, Object>> result = jdbcTemplate.queryForList(sql, objs.toArray());
+		return new Page(result, pageNumber, pageSize, totalPage, totalRow);
+	}
+
+	private static String stripTopLevelOrderBy(String sql) {
+		String trimmed = sql == null ? "" : sql.trim();
+		while (trimmed.endsWith(";")) {
+			trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
+		}
+		int orderIndex = findTopLevelKeyword(trimmed, "order by");
+		if (orderIndex >= 0) {
+			trimmed = trimmed.substring(0, orderIndex).trim();
+		}
+		return trimmed;
+	}
+
+	/**
+	 * 在括号深度为 0 且不在引号/注释中的代码区段查找关键字（{@code "order by"} 或 {@code "limit"}）。
+	 */
+	private static int findTopLevelKeyword(String sql, String keyword) {
+		if (sql == null) {
+			return -1;
+		}
+		int depth = 0;
+		int length = sql.length();
+		for (int i = 0; i < length; i++) {
+			char c = sql.charAt(i);
+			char next = i + 1 < length ? sql.charAt(i + 1) : '\0';
+			if (c == '\'' || c == '"' || c == '`') {
+				i = skipQuoted(sql, i, c);
+			} else if (c == '-' && next == '-') {
+				int newline = sql.indexOf('\n', i + 2);
+				i = newline < 0 ? length : newline;
+			} else if (c == '#') {
+				int newline = sql.indexOf('\n', i + 1);
+				i = newline < 0 ? length : newline;
+			} else if (c == '/' && next == '*') {
+				int end = sql.indexOf("*/", i + 2);
+				i = end < 0 ? length : end + 1;
+			} else if (c == '(') {
+				depth++;
+			} else if (c == ')') {
+				depth = Math.max(0, depth - 1);
+			} else if (depth == 0) {
+				if ("order by".equals(keyword)) {
+					if (matchesOrderBy(sql, i) && (i == 0 || !isSqlWordChar(sql.charAt(i - 1)))) {
+						return i;
+					}
+				} else if ("limit".equals(keyword)) {
+					if (sql.regionMatches(true, i, "limit", 0, 5)
+							&& (i == 0 || !isSqlWordChar(sql.charAt(i - 1)))
+							&& (i + 5 == length || !isSqlWordChar(sql.charAt(i + 5)))) {
+						return i;
+					}
+				}
+			}
+		}
+		return -1;
+	}
+
+	private static boolean matchesOrderBy(String sql, int index) {
+		int length = sql.length();
+		if (index + 5 > length || !sql.regionMatches(true, index, "ORDER", 0, 5)) {
+			return false;
+		}
+		int pos = index + 5;
+		if (pos < length && isSqlWordChar(sql.charAt(pos))) {
+			return false;
+		}
+		int spaces = 0;
+		while (pos < length && Character.isWhitespace(sql.charAt(pos))) {
+			pos++;
+			spaces++;
+		}
+		if (spaces == 0 || pos + 2 > length || !sql.regionMatches(true, pos, "BY", 0, 2)) {
+			return false;
+		}
+		return pos + 2 == length || !isSqlWordChar(sql.charAt(pos + 2));
+	}
+
+	private static int skipQuoted(String sql, int start, char quote) {
+		for (int i = start + 1; i < sql.length(); i++) {
+			char c = sql.charAt(i);
+			if (c == '\\' && quote != '`') {
+				i++;
+				continue;
+			}
+			if (c == quote) {
+				if (i + 1 < sql.length() && sql.charAt(i + 1) == quote) {
+					i++;
+					continue;
+				}
+				return i;
+			}
+		}
+		return sql.length();
+	}
+
+	private static boolean isSqlWordChar(char c) {
+		return Character.isLetterOrDigit(c) || c == '_' || c == '$';
 	}
 
 	@Override
