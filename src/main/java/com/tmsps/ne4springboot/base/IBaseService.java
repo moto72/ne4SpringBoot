@@ -116,6 +116,25 @@ public interface IBaseService {
 	public int updateTemplate(DataModel obj);
 
 	/**
+	 * 批量全量更新（默认实现逐条调用 {@link #update(DataModel)}；{@code BaseMySQLService} 覆写为
+	 * {@code JdbcTemplate.batchUpdate}）。整批失败时抛出异常，不返回「部分成功」的结果。
+	 *
+	 * @param datas 待更新对象集合，必须为同一实体类型
+	 * @return 每条更新的影响行数
+	 * @throws IllegalArgumentException 集合为空或包含非法对象时抛出
+	 */
+	default int[] batchUpdate(List<? extends DataModel> datas) {
+		if (datas == null || datas.isEmpty()) {
+			throw new IllegalArgumentException("批量更新对象集合不能为空");
+		}
+		int[] rows = new int[datas.size()];
+		for (int i = 0; i < datas.size(); i++) {
+			rows[i] = update(datas.get(i));
+		}
+		return rows;
+	}
+
+	/**
 	 * 执行全量更新，并在受影响行数不为 1 时抛出异常。
 	 *
 	 * @param obj 待更新对象

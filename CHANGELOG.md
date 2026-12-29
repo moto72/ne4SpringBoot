@@ -10,6 +10,7 @@
 - WP-2.2：新增不可变 `EntityMetadata` 与 `EntityMetadataCache`（缓存键 = 实体类 + 当前 `ne4.orm.inherited-fields` 开关状态），`ClassUtil` 的 `getClassFields`/`getIdField`/`getColumnName`/`getTableName`/`getInsertableFields`/`getPropertyName` 等反射方法改为走缓存，公共方法签名与行为不变；返回集合均为不可变视图，开关 setter/`configure` 会清理缓存。
 - WP-2.3：新增 `EntityRowMapper<T>`（实现 `RowMapper<T>`），按结果集列标签 + `@Column(name)`（大小写/下划线兼容）直接映射并复用 `OrmMappingSupport` 转换与失败语义；`BaseMySQLService.findList(String, Class)` 与 `MySQLUtil.fillPojoByResultSet` 改用该映射器，方法签名与异常/日志语义不变。
 - WP-2.4：新增开关 `ne4.orm.safe-paging`（默认 `false`）与 `ne4.orm.max-page-size`（默认 `1000`，仅安全分页开启时生效）。开启后：COUNT 使用 `SELECT COUNT(*) FROM (select ... ) ne4_count` 子查询包装并剥离顶层 `ORDER BY`（正确统计 `GROUP BY`）；`sqlExceptSelect` 含顶层 `LIMIT` 时抛 `IllegalArgumentException`；`pageSize` 超过上限（按上限拒绝）抛 `IllegalArgumentException`；`Page` 新增 `long total` 精确总行数（`totalRow` 按 int 范围饱和兼容）；`BaseMySQLService.countSql(String, String)` 为可覆写 COUNT 入口；关闭时生成的 SQL 与参数与旧行为逐字节一致。
+- WP-2.5：`IBaseService` 新增 `default int[] batchUpdate(List<? extends DataModel>)`（不破坏下游实现类），`BaseMySQLService` 覆写为基于 `JdbcTemplate.batchUpdate` 的批量更新（`@Transactional`，整批失败抛异常并回滚，不返回部分成功）；参数非法时抛 `IllegalArgumentException`。
 
 ### 依赖安全
 

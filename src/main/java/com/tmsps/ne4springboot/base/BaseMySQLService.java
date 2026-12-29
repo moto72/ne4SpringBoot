@@ -388,6 +388,53 @@ public class BaseMySQLService implements IBaseService {
 	}
 
 	/**
+	 * 批量全量更新：基于 {@link JdbcTemplate#batchUpdate(String, List)}，整批放在同一事务内，
+	 * 任一条失败即抛出异常并回滚，不返回「部分成功」的结果。参数非法（空集合、空对象、类型不一致、
+	 * 严格模式下空主键）抛 {@link IllegalArgumentException}。
+	 */
+	@Override
+	@Transactional
+	public int[] batchUpdate(List<? extends DataModel> datas) {
+		if (datas == null || datas.isEmpty()) {
+			throw new IllegalArgumentException("批量更新对象集合不能为空");
+		}
+		DataModel first = datas.get(0);
+		if (ChkUtil.isNull(first)) {
+			throw new IllegalArgumentException("批量更新对象不能为空");
+		}
+		Class<? extends DataModel> modelClass = first.getClass();
+		List<Object[]> batchArgs = new ArrayList<Object[]>(datas.size());
+		for (DataModel obj : datas) {
+			if (ChkUtil.isNull(obj)) {
+				throw new IllegalArgumentException("批量更新对象不能为空");
+			}
+			if (!modelClass.equals(obj.getClass())) {
+				throw new IllegalArgumentException("批量更新对象类型不一致: " + obj.getClass().getName());
+			}
+			Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
+			if (ChkUtil.isNull(pkVal)) {
+				if (OrmMappingSupport.isStrictArguments()) {
+					throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+				}
+				log.warn("批量更新对象主键为空，按旧行为继续执行（ne4.orm.strict-arguments=false）: {}",
+						obj.getClass().getName());
+			}
+			final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPkAndUpdateable(obj);
+			List<Object> vals = new ArrayList<Object>(clsky.size() + 1);
+			clsky.entrySet().forEach(entry -> vals.add(entry.getValue()));
+			vals.add(pkVal);
+			batchArgs.add(vals.toArray());
+		}
+		String sql = MySQLUtil.getUpdateSQL(modelClass);
+		SqlLogger.debug("batchUpdate", sql, batchArgs.get(0));
+		int[] rows = jdbcTemplate.batchUpdate(sql, batchArgs);
+		if (rows == null || rows.length != batchArgs.size()) {
+			throw new NEServiceException("批量更新失败：返回行数数量与提交对象数量不一致");
+		}
+		return rows;
+	}
+
+	/**
 	 * 分页查询（自动 COUNT）。
 	 * <p>
 	 * 默认（{@code ne4.orm.safe-paging=false}）保持历史行为，生成的 SQL 与参数逐字节不变。
