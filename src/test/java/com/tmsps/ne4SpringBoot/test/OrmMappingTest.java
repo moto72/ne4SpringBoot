@@ -102,6 +102,8 @@ class OrmMappingTest {
         assertFalse(enumError.getMessage().contains("No enum constant"));
         assertTrue(enumError.getMessage().matches("(?s).*[A-Za-z_$][\\w.$]*:\\d+.*"),
                 "异常信息应包含 cause 首个代码位置: " + enumError.getMessage());
+        assertFalse(enumError.getMessage().contains("com.tmsps.ne4springboot"),
+                "异常定位应指向框架之外的调用方/库代码: " + enumError.getMessage());
 
         Map<String, Object> dateRow = new HashMap<>();
         dateRow.put("id", 1L);
@@ -111,6 +113,8 @@ class OrmMappingTest {
         assertNoSecret(dateError, "SECRET-DATE");
         assertTrue(dateError.getMessage().matches("(?s).*[A-Za-z_$][\\w.$]*:\\d+.*"),
                 "异常信息应包含 cause 首个代码位置: " + dateError.getMessage());
+        assertFalse(dateError.getMessage().contains("com.tmsps.ne4springboot"),
+                "异常定位应指向框架之外的调用方/库代码: " + dateError.getMessage());
 
         Logger logger = (Logger) LoggerFactory.getLogger(OrmMappingSupport.class);
         Level original = logger.getLevel();
@@ -129,6 +133,8 @@ class OrmMappingTest {
                 assertFalse(message.contains("SECRET-DATE"), message);
                 assertTrue(message.matches("(?s).*[A-Za-z_$][\\w.$]*:\\d+.*"),
                         "WARN 日志应包含 cause 首个代码位置: " + message);
+                assertFalse(message.contains("com.tmsps.ne4springboot"),
+                        "WARN 定位应指向框架之外的调用方/库代码: " + message);
             }
         } finally {
             logger.detachAppender(appender);

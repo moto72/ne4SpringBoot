@@ -43,6 +43,8 @@
         <spring-boot.version>4.2.0</spring-boot.version>
         <fastjson2.version>2.0.64</fastjson2.version>
         <hutool.version>5.8.47</hutool.version>
+        <!-- 与 spring-boot-dependencies 4.2.0 BOM 声明的 Mockito 版本一致（BOM 属性不会导入本 POM，需在此显式维护）。
+             升级 Spring Boot 时必须同步核对并更新此属性，否则 surefire 的 -javaagent 会指向不存在的 jar 导致构建失败。 -->
         <mockito.version>5.24.0</mockito.version>
         <central-publishing-maven-plugin.version>0.11.0</central-publishing-maven-plugin.version>
         <central.autoPublish>false</central.autoPublish>

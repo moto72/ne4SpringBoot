@@ -144,6 +144,12 @@ class UploadSecurityTest {
     }
 
     @Test
+    void unguardedRecursiveDeleteEntriesAreDeprecated() throws Exception {
+        assertTrue(FileUtil.class.getMethod("DelAllFilesOnDir", String.class).isAnnotationPresent(Deprecated.class));
+        assertTrue(FileUtil.class.getMethod("DleALLFiles", File.class).isAnnotationPresent(Deprecated.class));
+    }
+
+    @Test
     void delDirOnlyRemovesEmptyDirectory() throws Exception {
         Path empty = Files.createDirectories(tempDir.resolve("emptyDir"));
         assertTrue(FileUtil.DelDir(empty.toString()));

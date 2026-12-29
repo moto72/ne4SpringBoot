@@ -45,11 +45,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      # 公开仓库/个人账号无需 GITLEAKS_LICENSE；私有组织仓库请在仓库 Secrets 配置 GITLEAKS_LICENSE
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
+  # OSV-Scanner 原生支持 Maven pom.xml 作为 lockfile；
+  # 若远端运行失败，按 R-5 替代方案改用 actions/dependency-review-action（仅 PR）或 org.owasp:dependency-check-maven
   vulnerability-scan:
     name: Dependency vulnerability scan (OSV-Scanner)
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2

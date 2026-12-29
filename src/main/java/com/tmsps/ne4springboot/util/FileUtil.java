@@ -136,6 +136,15 @@ public class FileUtil {
         }
     }
 
+    /**
+     * 递归删除指定目录及其全部内容（无根目录约束）。
+     *
+     * @param dirPath 目录路径
+     * @return 删除成功返回 true
+     * @deprecated 本方法没有受控根目录约束，传入来自请求参数或外部拼接的路径可能导致越权删除；
+     *             请改用 {@link #deleteRecursively(Path, Path)} 并传入受控的 {@code root} 与待删除的 {@code target}。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
     public static boolean DelAllFilesOnDir(String dirPath) {
         try {
             deleteRecursively(Path.of(dirPath));
@@ -146,6 +155,14 @@ public class FileUtil {
         }
     }
 
+    /**
+     * 递归删除指定文件或目录（无根目录约束）。
+     *
+     * @param file 待删除目标
+     * @deprecated 本方法没有受控根目录约束，传入来自请求参数或外部拼接的路径可能导致越权删除；
+     *             请改用 {@link #deleteRecursively(Path, Path)} 并传入受控的 {@code root} 与待删除的 {@code target}。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
     public void DleALLFiles(File file) {
         try {
             deleteRecursively(file.toPath());

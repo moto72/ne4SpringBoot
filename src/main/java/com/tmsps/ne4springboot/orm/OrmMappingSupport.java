@@ -353,7 +353,8 @@ public final class OrmMappingSupport {
 	}
 
 	/**
-	 * 描述异常：异常类型名 + cause 首个非 JDK 堆栈位置（类名:行号），不包含原始 message。
+	 * 描述异常：异常类型名 + cause 首个非 {@code com.tmsps.ne4springboot} 堆栈位置（类名:行号），
+	 * 不包含原始 message，定位指向真正抛出异常的调用方/库代码而非框架自身。
 	 */
 	private static String describeCause(RuntimeException cause) {
 		if (cause == null) {
@@ -367,8 +368,7 @@ public final class OrmMappingSupport {
 		StackTraceElement origin = null;
 		for (StackTraceElement element : trace) {
 			String className = element.getClassName();
-			if (!(className.startsWith("java.") || className.startsWith("javax.") || className.startsWith("jdk.")
-					|| className.startsWith("sun."))) {
+			if (!className.startsWith("com.tmsps.ne4springboot")) {
 				origin = element;
 				break;
 			}

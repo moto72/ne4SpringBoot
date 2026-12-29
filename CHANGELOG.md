@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 其它收口（第四轮 R-3/R-4/R-5）
+
+- R-3：`pom.xml` 的 `mockito.version` 显式属性保留并加注“升级 Spring Boot 必须同步核对更新”，同时在《框架开发与维护规范》4.2 写明原因（BOM 属性不会导入本 POM，遗漏会导致 surefire `-javaagent` 指向不存在的 jar）。
+- R-4：映射异常与 WARN 日志的 cause 定位改为首个非 `com.tmsps.ne4springboot` 堆栈位置，指向真正抛出异常的调用方或库代码，仍不包含原始 message。
+- R-5：CI 工作流补充 `GITLEAKS_LICENSE` 可选 Secret（私有组织仓库需要）与 OSV-Scanner `--lockfile=./pom.xml` 支持说明；若远端运行失败，替代方案为 `actions/dependency-review-action`（仅 PR）或 `org.owasp:dependency-check-maven`。
+
 ### 工程化与文档（WP-6 文档、测试与门禁）
 
 - 《框架使用手册》更新：《框架使用手册》中 `@NeStatus`、`@NeVersion`、`@Permissions`、`@NeTokenCheck`、`@Uniqueness` 明确标注“当前仅为元数据、框架未实现”；补充 4.2.0.x 行为开关与生效范围、`updateOrThrow`、`handleSql` 支持范围、`ChkUtil`/`WebUtil`/`FileUtil`/`UploadUtil`/`DistUtil`/`MD5Util`/`LockUtil` 行为说明与旧 API 迁移清单。
@@ -31,6 +37,7 @@
 - `FileUtil.DelDir` 补充 Javadoc：仅能删除空目录或文件，非空返回 `false`；递归删除目录树请使用 `deleteRecursively(root, target)`。
 - 新增 `UploadUtil.MEDIA_IMG_SUFFIXES`/`MEDIA_VIDEO_SUFFIXES`/`MEDIA_TXT_SUFFIXES` 不可变白名单常量，内部 `MatchType` 改用新常量；旧 `_MEDIA_IMG`/`_MEDIA_VIDEO`/`_MEDIA_TXT` 字段与 `BASEPATH` 保持原签名（`public static String`，`BASEPATH` 非 final）并标记 `@Deprecated`，保证二进制兼容（R-1）。
 - 新增 `UploadUtil.isAllowedSuffix(String fileName, String... allowedSuffixes)` 后缀白名单校验；`UploadUtil.getRealPath` 标记 `@Deprecated`，说明嵌入式容器下可能返回 `null` 且不建议写入 Web 应用目录。
+- `FileUtil.DelAllFilesOnDir(String)` 与 `FileUtil.DleALLFiles(File)` 标记 `@Deprecated`，Javadoc 指向 `deleteRecursively(Path root, Path target)` 并说明无根目录约束的越权删除风险（R-2）。
 
 ### 行为修正（WP-3b 写操作参数校验开关与配置注入）
 
