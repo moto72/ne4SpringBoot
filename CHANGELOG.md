@@ -7,6 +7,7 @@
 ### 依赖升级
 
 - 升级 Spring Boot `4.2.0` → `4.2.1`；随之升级 Spring Framework `7.1.0` → `7.1.1`、Lombok 与 AspectJ（均由 Spring Boot 4.2.1 BOM 统一管理）。
+- 升级 `fastjson2` `2.0.64` → `2.0.67`（标准版，不使用 `.android8` 变体）、`hutool` `5.8.47` → `5.8.48`（保持 5.8.x，不跨大版本）。
 - Tomcat 由显式覆盖 `11.0.29` 改为由 Spring Boot 4.2.1 BOM 管理的 `11.0.30`（`11.0.30 >= 11.0.29`，满足既有移除条件），移除 `pom.xml` 中 `tomcat-embed-core`、`tomcat-embed-el`、`tomcat-embed-websocket` 的显式覆盖以及 `<tomcat.version>` 属性与相关注释；移除后由 Boot BOM 统一管理 Tomcat 版本。
 
 ### 阶段 2 新特性（默认保持既有行为）
