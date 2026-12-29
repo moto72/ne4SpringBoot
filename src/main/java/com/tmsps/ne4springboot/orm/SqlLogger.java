@@ -18,18 +18,44 @@ public final class SqlLogger {
 	/** 是否输出参数值开关，默认 false。 */
 	public static final String LOG_PARAMETER_VALUES_PROPERTY = "ne4.sql.log-parameter-values";
 
+	private static volatile Boolean logParameterValuesOverride;
+
 	private SqlLogger() {
 	}
 
 	/**
-	 * 当前是否允许在日志中输出参数值。系统属性优先，其次环境变量，默认关闭。
+	 * 当前是否允许在日志中输出参数值。优先级：静态 setter / Spring Environment 注入 > 系统属性 > 环境变量 > 默认 false。
 	 */
 	public static boolean isLogParameterValuesEnabled() {
+		Boolean override = logParameterValuesOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
 		String value = System.getProperty(LOG_PARAMETER_VALUES_PROPERTY);
 		if (value == null) {
 			value = System.getenv("NE4_SQL_LOG_PARAMETER_VALUES");
 		}
 		return value != null && "true".equalsIgnoreCase(value.trim());
+	}
+
+	/** 静态 setter：直接指定是否输出参数值。 */
+	public static void setLogParameterValues(boolean enabled) {
+		logParameterValuesOverride = Boolean.valueOf(enabled);
+	}
+
+	/**
+	 * 从 Spring {@link org.springframework.core.env.Environment} 读取开关；未配置时清除静态覆盖。
+	 */
+	public static void configure(org.springframework.core.env.Environment environment) {
+		if (environment == null) {
+			return;
+		}
+		String value = environment.getProperty(LOG_PARAMETER_VALUES_PROPERTY);
+		if (value == null || value.trim().isEmpty()) {
+			logParameterValuesOverride = null;
+		} else {
+			logParameterValuesOverride = Boolean.valueOf("true".equalsIgnoreCase(value.trim()));
+		}
 	}
 
 	/**

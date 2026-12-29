@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 行为修正（WP-3b 写操作参数校验开关与配置注入）
+
+- 新增开关 `ne4.orm.strict-arguments`：默认 `true`（`update`/`updateTemplate` 空对象或空主键、`deleteById` 空主键抛 `IllegalArgumentException`）；设为 `false` 时退回旧返回值（`update` 返回 `0`，`updateTemplate`/`deleteById` 返回 `-1`，空主键继续执行旧 SQL）并输出 WARN。迁移方式：存量项目若依赖旧返回值，配置 `ne4.orm.strict-arguments=false` 过渡，再逐步适配异常语义。
+- `findById(null)` 保持旧行为返回 `null`（仅日志提示），已在 Javadoc 注明与写操作校验的差异。
+- 开关读取优先级调整为：Spring `Environment`（`BaseMySQLService` 构造时注入）> 系统属性 > 环境变量 > 默认值。`OrmMappingSupport` 增加静态 setter `setStrictMapping`/`setInheritedFields`/`setStrictArguments`，`SqlLogger` 增加 `setLogParameterValues`，覆盖全部四个开关（`ne4.orm.strict-mapping`、`ne4.orm.inherited-fields`、`ne4.orm.strict-arguments`、`ne4.sql.log-parameter-values`）。
+
 ### 行为修正（WP-1b 映射转换补丁）
 
 - 数值转换不再静默截断：目标为整数类型时，带小数部分或超出目标范围的值在严格模式抛 `NeMappingException`，宽松模式输出 WARN 并跳过该字段（`true` 时严格）。

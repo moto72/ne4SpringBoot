@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
@@ -23,6 +24,7 @@ import com.tmsps.ne4springboot.exception.NEServiceException;
 import com.tmsps.ne4springboot.orm.ClassUtil;
 import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.ORMUtil;
+import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.SqlLogger;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.page.Page;
@@ -56,10 +58,23 @@ public class BaseMySQLService implements IBaseService {
 	public BaseMySQLService() {
 	}
 
-	@Autowired
+	/**
+	 * 手工构造入口（兼容非 Spring 环境与测试）；此时开关取系统属性/环境变量/默认值。
+	 */
 	public BaseMySQLService(JdbcTemplate jdbcTemplate, NamedParameterJdbcTemplate namedParameterJdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.namedParameterJdbcTemplate = namedParameterJdbcTemplate;
+	}
+
+	/**
+	 * Spring 注入入口：构造时从 {@link Environment} 读取 {@code ne4.orm.*} 与 {@code ne4.sql.*} 开关。
+	 */
+	@Autowired
+	public BaseMySQLService(JdbcTemplate jdbcTemplate, NamedParameterJdbcTemplate namedParameterJdbcTemplate,
+			Environment environment) {
+		this(jdbcTemplate, namedParameterJdbcTemplate);
+		OrmMappingSupport.configure(environment);
+		SqlLogger.configure(environment);
 	}
 
 	public JdbcTemplate getJdbcTemplate() {
@@ -171,6 +186,11 @@ public class BaseMySQLService implements IBaseService {
 		});
 	}
 
+	/**
+	 * 按主键查询对象。与写操作（{@code update}/{@code updateTemplate}/{@code deleteById}）不同，
+	 * 主键为空时保持旧行为：记录错误日志并返回 {@code null}，不抛 {@link IllegalArgumentException}
+	 * （查询无副作用，避免破坏既有调用）。
+	 */
 	@Override
 	public <T extends DataModel> T findById(Object idVal, Class<? extends DataModel> clazz) {
 		// 主键为空，无法查询，返回null
@@ -320,9 +340,9 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public int deleteById(Object id, Class<? extends DataModel> clazz) {
-		// 主键为空属于非法参数，统一抛出 IllegalArgumentException
+		// 主键为空属于非法参数：严格模式抛异常，宽松模式退回旧返回值并 WARN
 		if (ChkUtil.isNull(id)) {
-			throw new IllegalArgumentException("主键不能为空，无法删除");
+			return rejectIllegalArgument("主键不能为空，无法删除", -1);
 		}
 		String sql = MySQLUtil.getDelRealSQL(clazz);
 		SqlLogger.debug("deleteById", sql, new Object[] { id });
@@ -332,11 +352,15 @@ public class BaseMySQLService implements IBaseService {
 	@Override
 	public int update(DataModel obj) {
 		if (ChkUtil.isNull(obj)) {
-			throw new IllegalArgumentException("更新对象不能为空");
+			return rejectIllegalArgument("更新对象不能为空", 0);
 		}
 		Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
 		if (ChkUtil.isNull(pkVal)) {
-			throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+			if (OrmMappingSupport.isStrictArguments()) {
+				throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+			}
+			log.warn("更新对象主键为空，按旧行为继续执行（ne4.orm.strict-arguments=false）: {}",
+					obj.getClass().getName());
 		}
 		String sql = MySQLUtil.getUpdateSQL(obj.getClass());
 		final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPkAndUpdateable(obj);
@@ -352,11 +376,15 @@ public class BaseMySQLService implements IBaseService {
 	@Override
 	public int updateTemplate(DataModel obj) {
 		if (ChkUtil.isNull(obj)) {
-			throw new IllegalArgumentException("更新对象不能为空");
+			return rejectIllegalArgument("更新对象不能为空", -1);
 		}
 		Object pkVal = ClassUtil.getClassVal(ClassUtil.getIdField(obj.getClass()), obj);
 		if (ChkUtil.isNull(pkVal)) {
-			throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+			if (OrmMappingSupport.isStrictArguments()) {
+				throw new IllegalArgumentException("更新对象主键不能为空: " + obj.getClass().getName());
+			}
+			log.warn("更新对象主键为空，按旧行为继续执行（ne4.orm.strict-arguments=false）: {}",
+					obj.getClass().getName());
 		}
 		String sql = MySQLUtil.getChangeUpdateSQL(obj);
 		final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
@@ -446,6 +474,14 @@ public class BaseMySQLService implements IBaseService {
 	public <T> List<T> findList(Class<T> clazz, String sql, NeParamList params) {
 		List<Map<String, Object>> list = this.findList(sql, params);
 		return ORMUtil.fillMapToList(list, clazz);
+	}
+
+	private int rejectIllegalArgument(String message, int legacyResult) {
+		if (OrmMappingSupport.isStrictArguments()) {
+			throw new IllegalArgumentException(message);
+		}
+		log.warn("{}（ne4.orm.strict-arguments=false，按旧行为返回 {}）", message, legacyResult);
+		return legacyResult;
 	}
 
 	@Override

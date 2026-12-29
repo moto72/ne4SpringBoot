@@ -8,15 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Method;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 
 import com.tmsps.ne4SpringBoot.test.DynamicConditionTest.Row;
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.annotation.Table;
 import com.tmsps.ne4springboot.base.BaseMySQLService;
 import com.tmsps.ne4springboot.exception.NEServiceException;
+import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.SqlLogger;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.param.NeParamList;
@@ -34,6 +37,26 @@ import ch.qos.logback.core.read.ListAppender;
 class SqlLoggingAndWriteTest {
 
     private static final String SECRET = "S3CR3T-PAYLOAD-98765";
+
+    @AfterEach
+    void resetSwitches() {
+        System.clearProperty("ne4.orm.strict-arguments");
+    }
+
+    @Test
+    void strictArgumentsSwitchRestoresLegacyReturnValues() {
+        BaseMySQLService service = new BaseMySQLService(new RecordingJdbcTemplate(0), null);
+        SecretRow withoutPk = new SecretRow();
+        withoutPk.setValtoField("secret", SECRET);
+
+        // 默认严格（true）：非法参数抛 IllegalArgumentException（见 writeOperationsRejectIllegalArguments）
+        System.setProperty("ne4.orm.strict-arguments", "false");
+        assertEquals(0, service.update((DataModel) null));
+        assertEquals(-1, service.updateTemplate(null));
+        assertEquals(-1, service.deleteById(null, SecretRow.class));
+        assertEquals(0, service.update(withoutPk));
+        assertEquals(0, service.updateTemplate(withoutPk));
+    }
 
     @Test
     void saveAndUpdateLogsDoNotContainParameterValues() {
@@ -78,6 +101,28 @@ class SqlLoggingAndWriteTest {
             appender.stop();
             logger.setLevel(originalLevel);
         }
+    }
+
+    @Test
+    void switchesCanBeInjectedFromEnvironment() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("ne4.orm.strict-mapping", "false")
+                .withProperty("ne4.orm.inherited-fields", "false")
+                .withProperty("ne4.orm.strict-arguments", "false")
+                .withProperty("ne4.sql.log-parameter-values", "true");
+        new BaseMySQLService(new RecordingJdbcTemplate(0), null, environment);
+        try {
+            assertFalse(OrmMappingSupport.isStrictMapping());
+            assertFalse(OrmMappingSupport.isInheritedFieldsEnabled());
+            assertFalse(OrmMappingSupport.isStrictArguments());
+            assertTrue(SqlLogger.isLogParameterValuesEnabled());
+        } finally {
+            new BaseMySQLService(new RecordingJdbcTemplate(0), null, new MockEnvironment());
+        }
+        assertTrue(OrmMappingSupport.isStrictMapping());
+        assertTrue(OrmMappingSupport.isInheritedFieldsEnabled());
+        assertTrue(OrmMappingSupport.isStrictArguments());
+        assertFalse(SqlLogger.isLogParameterValuesEnabled());
     }
 
     @Test

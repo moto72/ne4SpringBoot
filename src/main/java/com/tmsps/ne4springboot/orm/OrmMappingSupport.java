@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.springframework.core.convert.ConversionException;
 import org.springframework.core.convert.support.DefaultConversionService;
+import org.springframework.core.env.Environment;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -35,32 +36,96 @@ public final class OrmMappingSupport {
 	/** 继承字段映射开关：true（默认）沿继承链收集父类字段，false 仅映射当前类声明字段。 */
 	public static final String INHERITED_FIELDS_PROPERTY = "ne4.orm.inherited-fields";
 
+	/** 写操作参数校验开关：true（默认）非法参数抛 IllegalArgumentException，false 退回旧返回值并 WARN。 */
+	public static final String STRICT_ARGUMENTS_PROPERTY = "ne4.orm.strict-arguments";
+
 	private static final org.springframework.core.convert.ConversionService CONVERSION_SERVICE = DefaultConversionService
 			.getSharedInstance();
+
+	private static volatile Boolean strictMappingOverride;
+	private static volatile Boolean inheritedFieldsOverride;
+	private static volatile Boolean strictArgumentsOverride;
 
 	private OrmMappingSupport() {
 	}
 
 	/**
-	 * 当前是否启用严格映射模式。系统属性优先，其次环境变量，默认严格。
+	 * 当前是否启用严格映射模式。优先级：静态 setter / Spring Environment 注入 > 系统属性 > 环境变量 > 默认 true。
 	 */
 	public static boolean isStrictMapping() {
-		String value = System.getProperty(STRICT_MAPPING_PROPERTY);
-		if (value == null) {
-			value = System.getenv("NE4_ORM_STRICT_MAPPING");
+		Boolean override = strictMappingOverride;
+		if (override != null) {
+			return override.booleanValue();
 		}
-		return value == null || !"false".equalsIgnoreCase(value.trim());
+		return readBoolean(STRICT_MAPPING_PROPERTY, "NE4_ORM_STRICT_MAPPING", true);
 	}
 
 	/**
-	 * 当前是否把父类继承字段纳入映射。系统属性优先，其次环境变量，默认启用。
+	 * 当前是否把父类继承字段纳入映射。优先级同 {@link #isStrictMapping()}，默认启用。
 	 */
 	public static boolean isInheritedFieldsEnabled() {
-		String value = System.getProperty(INHERITED_FIELDS_PROPERTY);
-		if (value == null) {
-			value = System.getenv("NE4_ORM_INHERITED_FIELDS");
+		Boolean override = inheritedFieldsOverride;
+		if (override != null) {
+			return override.booleanValue();
 		}
-		return value == null || !"false".equalsIgnoreCase(value.trim());
+		return readBoolean(INHERITED_FIELDS_PROPERTY, "NE4_ORM_INHERITED_FIELDS", true);
+	}
+
+	/**
+	 * 当前写操作是否严格校验参数。优先级同 {@link #isStrictMapping()}，默认严格。
+	 */
+	public static boolean isStrictArguments() {
+		Boolean override = strictArgumentsOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(STRICT_ARGUMENTS_PROPERTY, "NE4_ORM_STRICT_ARGUMENTS", true);
+	}
+
+	/** 静态 setter：直接指定严格映射开关（由 Spring 配置等外部入口注入时使用）。 */
+	public static void setStrictMapping(boolean enabled) {
+		strictMappingOverride = Boolean.valueOf(enabled);
+	}
+
+	/** 静态 setter：直接指定继承字段映射开关。 */
+	public static void setInheritedFields(boolean enabled) {
+		inheritedFieldsOverride = Boolean.valueOf(enabled);
+	}
+
+	/** 静态 setter：直接指定写操作参数校验开关。 */
+	public static void setStrictArguments(boolean enabled) {
+		strictArgumentsOverride = Boolean.valueOf(enabled);
+	}
+
+	/**
+	 * 从 Spring {@link Environment} 读取 {@code ne4.orm.*} 开关；未配置的键清除静态覆盖，
+	 * 回退到系统属性/环境变量/默认值。
+	 */
+	public static void configure(Environment environment) {
+		if (environment == null) {
+			return;
+		}
+		strictMappingOverride = parseBoolean(environment.getProperty(STRICT_MAPPING_PROPERTY));
+		inheritedFieldsOverride = parseBoolean(environment.getProperty(INHERITED_FIELDS_PROPERTY));
+		strictArgumentsOverride = parseBoolean(environment.getProperty(STRICT_ARGUMENTS_PROPERTY));
+	}
+
+	private static Boolean parseBoolean(String value) {
+		if (value == null || value.trim().isEmpty()) {
+			return null;
+		}
+		return Boolean.valueOf(!"false".equalsIgnoreCase(value.trim()));
+	}
+
+	private static boolean readBoolean(String property, String envName, boolean defaultValue) {
+		String value = System.getProperty(property);
+		if (value == null) {
+			value = System.getenv(envName);
+		}
+		if (value == null || value.trim().isEmpty()) {
+			return defaultValue;
+		}
+		return !"false".equalsIgnoreCase(value.trim());
 	}
 
 	/**
