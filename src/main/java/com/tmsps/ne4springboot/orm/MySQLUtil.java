@@ -251,8 +251,8 @@ public class MySQLUtil {
 	}
 
 	public static <T extends DataModel> T fillPojoByResultSet(ResultSet rs, final Class<T> clazz) {
-		// 先按列标签收集结果集，再复用 ORMUtil 的 @Column 与类型转换映射
-		return ORMUtil.fillMapToBean(clazz, ORMUtil.convertResultSetToMap(rs));
+		// 与 findList 共用直接映射路径，避免先整体转 Map 再映射的中间开销
+		return new EntityRowMapper<T>(clazz).mapRow(rs, 0);
 	}
 	
 	public static String getPageSQL(String select, String sqlExceptSelect) {

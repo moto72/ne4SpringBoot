@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tmsps.ne4springboot.exception.NEServiceException;
 import com.tmsps.ne4springboot.orm.ClassUtil;
+import com.tmsps.ne4springboot.orm.EntityRowMapper;
 import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.ORMUtil;
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
@@ -254,16 +255,7 @@ public class BaseMySQLService implements IBaseService {
 	@Override
 	public <T> List<T> findList(String sql, Class<T> clazz) {
 		log.debug("SQL-:{}", sql);
-		List<T> list = new ArrayList<T>();
-		jdbcTemplate.query(sql, new RowMapper<Object>() {
-			@Override
-			public Object mapRow(ResultSet rs, int rowNum) throws SQLException {
-				T t = ORMUtil.fillResultSetToBean(rs, clazz);
-				list.add(t);
-				return t;
-			}
-		});
-		return list;
+		return jdbcTemplate.query(sql, new EntityRowMapper<T>(clazz));
 	}
 
 	@Override

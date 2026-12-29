@@ -8,6 +8,7 @@
 
 - WP-2.1：新增 `Ne4AutoConfiguration` 与 `Ne4Properties`（前缀 `ne4`），经 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 自动注册；四个既有开关改由自动配置从 Spring `Environment` 统一注入，未构造 `BaseMySQLService`（仅用静态工具类或自定义 `IBaseService`）时 `application.yml` 开关同样生效。未配置任何 `ne4.*` 时默认值与优先级（Environment > 系统属性 > 环境变量 > 默认值）保持不变。
 - WP-2.2：新增不可变 `EntityMetadata` 与 `EntityMetadataCache`（缓存键 = 实体类 + 当前 `ne4.orm.inherited-fields` 开关状态），`ClassUtil` 的 `getClassFields`/`getIdField`/`getColumnName`/`getTableName`/`getInsertableFields`/`getPropertyName` 等反射方法改为走缓存，公共方法签名与行为不变；返回集合均为不可变视图，开关 setter/`configure` 会清理缓存。
+- WP-2.3：新增 `EntityRowMapper<T>`（实现 `RowMapper<T>`），按结果集列标签 + `@Column(name)`（大小写/下划线兼容）直接映射并复用 `OrmMappingSupport` 转换与失败语义；`BaseMySQLService.findList(String, Class)` 与 `MySQLUtil.fillPojoByResultSet` 改用该映射器，方法签名与异常/日志语义不变。
 
 ### 依赖安全
 
