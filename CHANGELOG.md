@@ -38,6 +38,7 @@
 - 新增 `UploadUtil.MEDIA_IMG_SUFFIXES`/`MEDIA_VIDEO_SUFFIXES`/`MEDIA_TXT_SUFFIXES` 不可变白名单常量，内部 `MatchType` 改用新常量；旧 `_MEDIA_IMG`/`_MEDIA_VIDEO`/`_MEDIA_TXT` 字段与 `BASEPATH` 保持原签名（`public static String`，`BASEPATH` 非 final）并标记 `@Deprecated`，保证二进制兼容（R-1）。
 - `_MEDIA_*` 与 `BASEPATH` 仅保留签名与取值以保证二进制兼容，**内部不再读取**：`MatchType` 读取不可变常量 `MEDIA_*_SUFFIXES`，`getUploadPath` 使用内部路径前缀常量；运行时改写这些旧字段不再影响 `MatchType`/`getSuffixType`/`getUploadPath` 的分类与路径结果（R-8）。
 - 迁移路径（R-8）：需要自定义后缀白名单时，改用 `UploadUtil.isAllowedSuffix(fileName, ".jpg", ".webp")` 自行校验，分类目录逻辑由业务自行判断。
+- 显式警告（R-8）：升级后若项目原先通过改写 `UploadUtil.BASEPATH` 指定上传根目录，该改写不再生效；`getUploadPath` / `FileUtil.getTdCode` 会退化为 `File.separator` 前缀（Linux 下为 `/pic/...` 这类根目录绝对路径），可能导致写入失败或写到非预期目录。必须改为由业务自行拼接上传根目录。
 - 新增 `UploadUtil.isAllowedSuffix(String fileName, String... allowedSuffixes)` 后缀白名单校验；`UploadUtil.getRealPath` 标记 `@Deprecated`，说明嵌入式容器下可能返回 `null` 且不建议写入 Web 应用目录。
 - `FileUtil.DelAllFilesOnDir(String)` 与 `FileUtil.DleALLFiles(File)` 标记 `@Deprecated`，Javadoc 指向 `deleteRecursively(Path root, Path target)` 并说明无根目录约束的越权删除风险（R-2）。
 
