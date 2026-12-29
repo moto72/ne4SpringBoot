@@ -6,7 +6,7 @@
 
     <groupId>com.tmsps</groupId>
     <artifactId>ne4SpringBoot</artifactId>
-    <version>4.1.1.2</version>
+    <version>4.2.0.1</version>
     <packaging>jar</packaging>
 
     <name>ne4SpringBoot</name>
@@ -40,7 +40,7 @@
     <properties>
         <java.version>21</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
-        <spring-boot.version>4.1.1</spring-boot.version>
+        <spring-boot.version>4.2.0</spring-boot.version>
         <fastjson2.version>2.0.64</fastjson2.version>
         <hutool.version>5.8.47</hutool.version>
         <central-publishing-maven-plugin.version>0.11.0</central-publishing-maven-plugin.version>

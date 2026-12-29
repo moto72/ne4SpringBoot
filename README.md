@@ -6,16 +6,16 @@ Ne4SpringBoot 是基于 Spring Boot 的企业应用基础框架，沉淀统一�
 
 | 项目 | 版本或约定 |
 |---|---|
-| Ne4SpringBoot | `4.1.1.2` |
+| Ne4SpringBoot | `4.2.0.1` |
 | Java | 21 |
-| Spring Boot | 4.1.1 |
+| Spring Boot | 4.2.0 |
 | Fastjson2 | 2.0.64，继续作为现有 JSON 契约实现 |
 | Hutool | 5.8.47 |
 | Lombok | 1.18.46 |
 | Spring AI | 独立 Starter 按需引入，不进入核心包 |
 
-当前版本为 Spring Boot 4.1.1 系列的第二个框架版本，新增兼容旧 API 的
-`ParameterBean` 链式查询构造能力。Spring Boot 2.x、3.x 项目应继续使用各自兼容版本，
+当前基线为 Spring Boot 4.2.0（框架版本 `4.2.0.1`），在 4.1.1.2 的兼容旧 API
+`ParameterBean` 链式查询构造能力之上仅做依赖基线升级。Spring Boot 2.x、3.x 项目应继续使用各自兼容版本，
 通过分阶段迁移进入 4.x，不建议直接替换依赖后上线。
 
 ## 使用方式
@@ -26,7 +26,7 @@ Ne4SpringBoot 是基于 Spring Boot 的企业应用基础框架，沉淀统一�
 <dependency>
     <groupId>com.tmsps</groupId>
     <artifactId>ne4SpringBoot</artifactId>
-    <version>4.1.1.2</version>
+    <version>4.2.0.1</version>
 </dependency>
 ```
 
