@@ -20,14 +20,48 @@ import jakarta.servlet.http.HttpServletRequest;
 public final class UploadUtil {
     private static final Logger log = LoggerFactory.getLogger(UploadUtil.class);
 
-    /** 允许的图片后缀白名单（不可变集合）。 */
-    public static final List<String> _MEDIA_IMG = List.of(".jpg", ".jpeg", ".png", ".gif", ".bmp");
-    /** 允许的视频后缀白名单（不可变集合）。 */
-    public static final List<String> _MEDIA_VIDEO = List.of(".flv", ".avi", ".mp4");
-    /** 允许的文本后缀白名单（不可变集合）。 */
-    public static final List<String> _MEDIA_TXT = List.of(".txt");
-    /** 上传根路径前缀（不可变常量）。 */
-    public static final String BASEPATH = File.separator;
+    /** 图片后缀白名单（不可变集合）。 */
+    public static final List<String> MEDIA_IMG_SUFFIXES = List.of(".jpg", ".jpeg", ".png", ".gif", ".bmp");
+    /** 视频后缀白名单（不可变集合）。 */
+    public static final List<String> MEDIA_VIDEO_SUFFIXES = List.of(".flv", ".avi", ".mp4");
+    /** 文本后缀白名单（不可变集合）。 */
+    public static final List<String> MEDIA_TXT_SUFFIXES = List.of(".txt");
+
+    /**
+     * 图片后缀配置（历史字段）。
+     *
+     * @deprecated 保持原签名与取值仅为二进制兼容，内部已不再读取；白名单请使用不可变的
+     *             {@link #MEDIA_IMG_SUFFIXES}。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
+    public static String _MEDIA_IMG = ".jpg,.jpeg,.png,.gif,.bmp";
+
+    /**
+     * 视频后缀配置（历史字段）。
+     *
+     * @deprecated 保持原签名与取值仅为二进制兼容，内部已不再读取；白名单请使用不可变的
+     *             {@link #MEDIA_VIDEO_SUFFIXES}。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
+    public static String _MEDIA_VIDEO = ".flv,.avi,.mp4";
+
+    /**
+     * 文本后缀配置（历史字段）。
+     *
+     * @deprecated 保持原签名与取值仅为二进制兼容，内部已不再读取；白名单请使用不可变的
+     *             {@link #MEDIA_TXT_SUFFIXES}。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
+    public static String _MEDIA_TXT = ".txt";
+
+    /**
+     * 上传根路径前缀（历史字段）。
+     *
+     * @deprecated 保持非 final 原签名仅为二进制兼容，运行时可被外部修改；新代码请使用自己的上传根目录配置，
+     *             删除操作请使用 {@code FileUtil.deleteRecursively(Path root, Path target)} 约束范围。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
+    public static String BASEPATH = File.separator;
 
     private UploadUtil() {
     }
@@ -69,13 +103,13 @@ public final class UploadUtil {
             return 9;
         }
         String normalized = type.toLowerCase(Locale.ROOT);
-        if (_MEDIA_IMG.contains(normalized)) {
+        if (MEDIA_IMG_SUFFIXES.contains(normalized)) {
             return 0;
         }
-        if (_MEDIA_VIDEO.contains(normalized)) {
+        if (MEDIA_VIDEO_SUFFIXES.contains(normalized)) {
             return 1;
         }
-        if (_MEDIA_TXT.contains(normalized)) {
+        if (MEDIA_TXT_SUFFIXES.contains(normalized)) {
             return 2;
         }
         return 9;

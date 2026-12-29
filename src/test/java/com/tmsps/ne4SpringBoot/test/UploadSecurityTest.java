@@ -1,5 +1,6 @@
 package com.tmsps.ne4SpringBoot.test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,17 +42,21 @@ class UploadSecurityTest {
 
     @Test
     void getTdCodeRejectsPathTraversalVideoIds() {
-        redirectBasePathTo(tempDir);
-        Timestamp now = Timestamp.valueOf(LocalDateTime.of(2026, 12, 29, 10, 0));
+        String originalBasePath = redirectBasePathTo(tempDir);
+        try {
+            Timestamp now = Timestamp.valueOf(LocalDateTime.of(2026, 12, 29, 10, 0));
 
-        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "../escape"));
-        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "..\\escape"));
-        assertThrows(IllegalArgumentException.class,
-                () -> FileUtil.getTdCode(now, tempDir.resolve("evil").toAbsolutePath().toString()));
-        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "/etc/passwd"));
-        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "nested/dir"));
-        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, ".."));
-        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, " "));
+            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "../escape"));
+            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "..\\escape"));
+            assertThrows(IllegalArgumentException.class,
+                    () -> FileUtil.getTdCode(now, tempDir.resolve("evil").toAbsolutePath().toString()));
+            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "/etc/passwd"));
+            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "nested/dir"));
+            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, ".."));
+            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, " "));
+        } finally {
+            restoreBasePath(originalBasePath);
+        }
     }
 
     @Test
@@ -59,18 +66,44 @@ class UploadSecurityTest {
     }
 
     @Test
-    void uploadSuffixConfigurationIsFinalAndImmutable() throws Exception {
-        for (String name : new String[] { "_MEDIA_IMG", "_MEDIA_VIDEO", "_MEDIA_TXT", "BASEPATH" }) {
-            Field field = UploadUtil.class.getField(name);
-            assertTrue(Modifier.isFinal(field.getModifiers()), name + " 应为 public static final");
-        }
-        Field imageField = UploadUtil.class.getField("_MEDIA_IMG");
-        Object value = imageField.get(null);
-        assertTrue(value instanceof java.util.Collection);
-        java.util.Collection<?> suffixes = (java.util.Collection<?>) value;
-        assertTrue(suffixes.contains(".jpg"));
+    void uploadSuffixWhitelistsUseNewImmutableConstantsAndLegacyFieldsStayCompatible() throws Exception {
+        // 旧字段保持 String 签名、取值与可变性，并标记弃用
+        Field legacyImg = UploadUtil.class.getField("_MEDIA_IMG");
+        assertEquals(String.class, legacyImg.getType());
+        assertFalse(Modifier.isFinal(legacyImg.getModifiers()));
+        assertTrue(legacyImg.isAnnotationPresent(Deprecated.class));
+        assertEquals(".jpg,.jpeg,.png,.gif,.bmp", legacyImg.get(null));
+        Field legacyVideo = UploadUtil.class.getField("_MEDIA_VIDEO");
+        assertEquals(String.class, legacyVideo.getType());
+        assertEquals(".flv,.avi,.mp4", legacyVideo.get(null));
+        assertTrue(legacyVideo.isAnnotationPresent(Deprecated.class));
+        Field legacyTxt = UploadUtil.class.getField("_MEDIA_TXT");
+        assertEquals(String.class, legacyTxt.getType());
+        assertEquals(".txt", legacyTxt.get(null));
+        assertTrue(legacyTxt.isAnnotationPresent(Deprecated.class));
+        Field basePath = UploadUtil.class.getField("BASEPATH");
+        assertEquals(String.class, basePath.getType());
+        assertFalse(Modifier.isFinal(basePath.getModifiers()));
+        assertTrue(basePath.isAnnotationPresent(Deprecated.class));
+
+        // 新常量 final 且不可变
+        Field imgField = UploadUtil.class.getField("MEDIA_IMG_SUFFIXES");
+        assertTrue(Modifier.isFinal(imgField.getModifiers()));
+        Collection<?> imgSuffixes = (Collection<?>) imgField.get(null);
+        assertTrue(imgSuffixes.contains(".jpg"));
         assertThrows(UnsupportedOperationException.class,
-                () -> ((java.util.Collection<Object>) suffixes).add(".exe"));
+                () -> ((Collection<Object>) imgSuffixes).add(".exe"));
+        assertEquals(List.of(".flv", ".avi", ".mp4"), UploadUtil.MEDIA_VIDEO_SUFFIXES);
+        assertEquals(List.of(".txt"), UploadUtil.MEDIA_TXT_SUFFIXES);
+
+        // 内部匹配使用新常量：外部改写旧字段不再影响分类
+        legacyImg.set(null, ".html");
+        try {
+            assertEquals("image", UploadUtil.getSuffixType("photo.jpg"));
+            assertEquals(".jpg", UploadUtil.checkSuffix("photo.jpg"));
+        } finally {
+            legacyImg.set(null, ".jpg,.jpeg,.png,.gif,.bmp");
+        }
     }
 
     @Test
@@ -125,15 +158,27 @@ class UploadSecurityTest {
     }
 
     /**
-     * 旧版 BASEPATH 可写：把它重定向到临时目录避免写盘到磁盘根目录；
-     * 新版 BASEPATH 为 final 且校验先于写盘，无需重定向。
+     * 历史 BASEPATH 可写：临时重定向到临时目录并在用例结束后恢复，避免写盘到磁盘根目录。
      */
-    private static void redirectBasePathTo(Path directory) {
+    private static String redirectBasePathTo(Path directory) {
         try {
             Field field = UploadUtil.class.getField("BASEPATH");
+            Object original = field.get(null);
             field.set(null, directory.toAbsolutePath().toString());
+            return original == null ? null : original.toString();
         } catch (Exception ignored) {
-            // 新版为 final，无需重定向
+            return null;
+        }
+    }
+
+    private static void restoreBasePath(String original) {
+        if (original == null) {
+            return;
+        }
+        try {
+            UploadUtil.class.getField("BASEPATH").set(null, original);
+        } catch (Exception ignored) {
+            // ignore
         }
     }
 }
