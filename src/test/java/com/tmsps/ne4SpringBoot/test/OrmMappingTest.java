@@ -104,6 +104,7 @@ class OrmMappingTest {
                 "异常信息应包含 cause 首个代码位置: " + enumError.getMessage());
         assertFalse(enumError.getMessage().contains("com.tmsps.ne4springboot"),
                 "异常定位应指向框架之外的调用方/库代码: " + enumError.getMessage());
+        assertLocationOutsideJdkAndFramework(enumError.getMessage());
 
         Map<String, Object> dateRow = new HashMap<>();
         dateRow.put("id", 1L);
@@ -115,6 +116,7 @@ class OrmMappingTest {
                 "异常信息应包含 cause 首个代码位置: " + dateError.getMessage());
         assertFalse(dateError.getMessage().contains("com.tmsps.ne4springboot"),
                 "异常定位应指向框架之外的调用方/库代码: " + dateError.getMessage());
+        assertLocationOutsideJdkAndFramework(dateError.getMessage());
 
         Logger logger = (Logger) LoggerFactory.getLogger(OrmMappingSupport.class);
         Level original = logger.getLevel();
@@ -135,6 +137,7 @@ class OrmMappingTest {
                         "WARN 日志应包含 cause 首个代码位置: " + message);
                 assertFalse(message.contains("com.tmsps.ne4springboot"),
                         "WARN 定位应指向框架之外的调用方/库代码: " + message);
+                assertLocationOutsideJdkAndFramework(message);
             }
         } finally {
             logger.detachAppender(appender);
@@ -218,6 +221,22 @@ class OrmMappingTest {
                 assertFalse(current.getMessage().contains(secret), "异常链不应包含字段值: " + current.getMessage());
             }
         }
+    }
+
+    /**
+     * 断言异常定位类名既不属于 java.*（及 javax./jdk./sun.），也不属于 com.tmsps.ne4springboot 框架包。
+     */
+    private static void assertLocationOutsideJdkAndFramework(String message) {
+        int marker = message.lastIndexOf(" @ ");
+        assertTrue(marker >= 0, "缺少异常定位: " + message);
+        String location = message.substring(marker + 3).trim();
+        int colon = location.indexOf(':');
+        String className = colon >= 0 ? location.substring(0, colon) : location;
+        assertFalse(className.startsWith("java."), message);
+        assertFalse(className.startsWith("javax."), message);
+        assertFalse(className.startsWith("jdk."), message);
+        assertFalse(className.startsWith("sun."), message);
+        assertFalse(className.startsWith("com.tmsps.ne4springboot"), message);
     }
 
     @Test

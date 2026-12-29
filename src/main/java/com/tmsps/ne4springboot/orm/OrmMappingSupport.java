@@ -353,8 +353,9 @@ public final class OrmMappingSupport {
 	}
 
 	/**
-	 * 描述异常：异常类型名 + cause 首个非 {@code com.tmsps.ne4springboot} 堆栈位置（类名:行号），
-	 * 不包含原始 message，定位指向真正抛出异常的调用方/库代码而非框架自身。
+	 * 描述异常：异常类型名 + cause 首个业务/第三方库堆栈位置（类名:行号），排除
+	 * {@code com.tmsps.ne4springboot} 框架帧与 JDK 帧（{@code java.}/{@code javax.}/{@code jdk.}/{@code sun.}）；
+	 * 若找不到则回退为「首个非 JDK 帧」，仍找不到回退首帧。不包含原始 message。
 	 */
 	private static String describeCause(RuntimeException cause) {
 		if (cause == null) {
@@ -368,9 +369,17 @@ public final class OrmMappingSupport {
 		StackTraceElement origin = null;
 		for (StackTraceElement element : trace) {
 			String className = element.getClassName();
-			if (!className.startsWith("com.tmsps.ne4springboot")) {
+			if (!isFrameworkClass(className) && !isJdkClass(className)) {
 				origin = element;
 				break;
+			}
+		}
+		if (origin == null) {
+			for (StackTraceElement element : trace) {
+				if (!isJdkClass(element.getClassName())) {
+					origin = element;
+					break;
+				}
 			}
 		}
 		if (origin == null) {
@@ -379,6 +388,15 @@ public final class OrmMappingSupport {
 		int line = origin.getLineNumber();
 		return line >= 0 ? type + " @ " + origin.getClassName() + ":" + line
 				: type + " @ " + origin.getClassName();
+	}
+
+	private static boolean isFrameworkClass(String className) {
+		return className.startsWith("com.tmsps.ne4springboot");
+	}
+
+	private static boolean isJdkClass(String className) {
+		return className.startsWith("java.") || className.startsWith("javax.")
+				|| className.startsWith("jdk.") || className.startsWith("sun.");
 	}
 
 	/**

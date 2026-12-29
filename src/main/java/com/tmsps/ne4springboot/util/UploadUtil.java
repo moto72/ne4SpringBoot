@@ -63,6 +63,9 @@ public final class UploadUtil {
     @Deprecated(forRemoval = false, since = "4.2.0.1")
     public static String BASEPATH = File.separator;
 
+    /** 内部实际使用的上传根路径前缀（不读取已弃用的 {@link #BASEPATH}）。 */
+    private static final String UPLOAD_BASE_PATH = File.separator;
+
     private UploadUtil() {
     }
 
@@ -95,9 +98,19 @@ public final class UploadUtil {
             case 2 -> "txt/";
             default -> "other/";
         };
-        return new StringBuilder(BASEPATH).append(folder).append(timestamp).append('/').toString();
+        return new StringBuilder(UPLOAD_BASE_PATH).append(folder).append(timestamp).append('/').toString();
     }
 
+    /**
+     * 按后缀返回分类编码：0 图片、1 视频、2 文本、9 其他。
+     * <p>
+     * 读取不可变常量 {@code MEDIA_IMG_SUFFIXES}/{@code MEDIA_VIDEO_SUFFIXES}/{@code MEDIA_TXT_SUFFIXES}，
+     * 不受已弃用的 {@code _MEDIA_*} 字段影响；需要自定义白名单请使用
+     * {@link #isAllowedSuffix(String, String...)}。
+     *
+     * @param type 后缀（如 {@code ".jpg"}）或文件名后缀文本
+     * @return 分类编码
+     */
     public static Integer MatchType(String type) {
         if (type == null) {
             return 9;

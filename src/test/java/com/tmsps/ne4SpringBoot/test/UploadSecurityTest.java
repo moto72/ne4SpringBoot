@@ -42,21 +42,16 @@ class UploadSecurityTest {
 
     @Test
     void getTdCodeRejectsPathTraversalVideoIds() {
-        String originalBasePath = redirectBasePathTo(tempDir);
-        try {
-            Timestamp now = Timestamp.valueOf(LocalDateTime.of(2026, 12, 29, 10, 0));
+        Timestamp now = Timestamp.valueOf(LocalDateTime.of(2026, 12, 29, 10, 0));
 
-            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "../escape"));
-            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "..\\escape"));
-            assertThrows(IllegalArgumentException.class,
-                    () -> FileUtil.getTdCode(now, tempDir.resolve("evil").toAbsolutePath().toString()));
-            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "/etc/passwd"));
-            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "nested/dir"));
-            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, ".."));
-            assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, " "));
-        } finally {
-            restoreBasePath(originalBasePath);
-        }
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "../escape"));
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "..\\escape"));
+        assertThrows(IllegalArgumentException.class,
+                () -> FileUtil.getTdCode(now, tempDir.resolve("evil").toAbsolutePath().toString()));
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "/etc/passwd"));
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, "nested/dir"));
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, ".."));
+        assertThrows(IllegalArgumentException.class, () -> FileUtil.getTdCode(now, " "));
     }
 
     @Test
@@ -144,6 +139,30 @@ class UploadSecurityTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    void legacySuffixFieldsDoNotAffectInternalClassificationOrPaths() {
+        String originalImage = UploadUtil._MEDIA_IMG;
+        String originalBasePath = UploadUtil.BASEPATH;
+        try {
+            UploadUtil._MEDIA_IMG = ".jpg,.webp";
+            UploadUtil.BASEPATH = "/custom/root/";
+            // 改写旧字段不影响内部常量驱动的分类结果
+            assertEquals(Integer.valueOf(9), UploadUtil.MatchType(".webp"));
+            assertEquals("other", UploadUtil.getSuffixType("a.webp"));
+            assertEquals("image", UploadUtil.getSuffixType("a.jpg"));
+            // BASEPATH 改写不影响 getUploadPath 的路径前缀
+            String path = UploadUtil.getUploadPath("a.jpg", new java.util.Date(0));
+            assertFalse(path.startsWith("/custom/root/"));
+            // 需要自定义白名单时用 isAllowedSuffix，分类由业务自行判断
+            assertTrue(UploadUtil.isAllowedSuffix("a.webp", ".jpg", ".webp"));
+            assertFalse(UploadUtil.isAllowedSuffix("a.html", ".jpg", ".webp"));
+        } finally {
+            UploadUtil._MEDIA_IMG = originalImage;
+            UploadUtil.BASEPATH = originalBasePath;
+        }
+    }
+
+    @Test
     void unguardedRecursiveDeleteEntriesAreDeprecated() throws Exception {
         assertTrue(FileUtil.class.getMethod("DelAllFilesOnDir", String.class).isAnnotationPresent(Deprecated.class));
         assertTrue(FileUtil.class.getMethod("DleALLFiles", File.class).isAnnotationPresent(Deprecated.class));
@@ -163,28 +182,4 @@ class UploadSecurityTest {
         assertFalse(Files.exists(nonEmpty));
     }
 
-    /**
-     * 历史 BASEPATH 可写：临时重定向到临时目录并在用例结束后恢复，避免写盘到磁盘根目录。
-     */
-    private static String redirectBasePathTo(Path directory) {
-        try {
-            Field field = UploadUtil.class.getField("BASEPATH");
-            Object original = field.get(null);
-            field.set(null, directory.toAbsolutePath().toString());
-            return original == null ? null : original.toString();
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private static void restoreBasePath(String original) {
-        if (original == null) {
-            return;
-        }
-        try {
-            UploadUtil.class.getField("BASEPATH").set(null, original);
-        } catch (Exception ignored) {
-            // ignore
-        }
-    }
 }
