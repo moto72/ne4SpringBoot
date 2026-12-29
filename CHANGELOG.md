@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 依赖安全
+
+- 将传递依赖 `org.apache.tomcat.embed:tomcat-embed-core` 由 Spring Boot 4.2.0 BOM 管理的 `11.0.27` 覆盖升级为 `11.0.29`，修复 CRITICAL 漏洞 `CVE-2026-118028` / `GHSA-hjgg-fgrg-v37h`（Apache Tomcat RewriteValve `[F]`/`[G]`/`[R]` 规则匹配不停止处理）；仅调整该构件版本，不改变任何行为语义。后续升级 Spring Boot 时若 BOM 已包含 `>= 11.0.29`，可移除该覆盖。
+
 ### 其它收口（第四轮 R-3/R-4/R-5）
 
 - R-3：`pom.xml` 的 `mockito.version` 显式属性保留并加注“升级 Spring Boot 必须同步核对更新”，同时在《框架开发与维护规范》4.2 写明原因（BOM 属性不会导入本 POM，遗漏会导致 surefire `-javaagent` 指向不存在的 jar）。
