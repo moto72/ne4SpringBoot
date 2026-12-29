@@ -11,6 +11,9 @@ import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.tmsps.ne4springboot.storage.LocalStorageService;
+import com.tmsps.ne4springboot.storage.StorageService;
+
 import cn.hutool.core.util.IdUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -20,12 +23,12 @@ import jakarta.servlet.http.HttpServletRequest;
 public final class UploadUtil {
     private static final Logger log = LoggerFactory.getLogger(UploadUtil.class);
 
-    /** 图片后缀白名单（不可变集合）。 */
-    public static final List<String> MEDIA_IMG_SUFFIXES = List.of(".jpg", ".jpeg", ".png", ".gif", ".bmp");
-    /** 视频后缀白名单（不可变集合）。 */
-    public static final List<String> MEDIA_VIDEO_SUFFIXES = List.of(".flv", ".avi", ".mp4");
-    /** 文本后缀白名单（不可变集合）。 */
-    public static final List<String> MEDIA_TXT_SUFFIXES = List.of(".txt");
+    /** 图片后缀白名单（不可变集合，默认存储实现的默认值）。 */
+    public static final List<String> MEDIA_IMG_SUFFIXES = LocalStorageService.DEFAULT_IMG_SUFFIXES;
+    /** 视频后缀白名单（不可变集合，默认存储实现的默认值）。 */
+    public static final List<String> MEDIA_VIDEO_SUFFIXES = LocalStorageService.DEFAULT_VIDEO_SUFFIXES;
+    /** 文本后缀白名单（不可变集合，默认存储实现的默认值）。 */
+    public static final List<String> MEDIA_TXT_SUFFIXES = LocalStorageService.DEFAULT_TXT_SUFFIXES;
 
     /**
      * 图片后缀配置（历史字段）。
@@ -63,10 +66,26 @@ public final class UploadUtil {
     @Deprecated(forRemoval = false, since = "4.2.0.1")
     public static String BASEPATH = File.separator;
 
-    /** 内部实际使用的上传根路径前缀（不读取已弃用的 {@link #BASEPATH}）。 */
-    private static final String UPLOAD_BASE_PATH = File.separator;
+    /** 未注入自定义实现时使用的默认本地存储（根路径 = File.separator，白名单为默认常量）。 */
+    private static final StorageService DEFAULT_STORAGE = new LocalStorageService();
+    private static volatile StorageService storageService;
 
     private UploadUtil() {
+    }
+
+    /**
+     * 注入自定义上传存储实现（由自动配置或业务显式调用）；传 {@code null} 恢复默认本地实现。
+     */
+    public static void setStorageService(StorageService service) {
+        storageService = service;
+    }
+
+    /**
+     * 当前生效的上传存储实现：优先使用注入的 bean，未注入时回退默认本地实现（行为与历史一致）。
+     */
+    public static StorageService getStorageService() {
+        StorageService service = storageService;
+        return service != null ? service : DEFAULT_STORAGE;
     }
 
     /**
@@ -89,22 +108,14 @@ public final class UploadUtil {
     }
 
     public static String getUploadPath(String fileName, Date date) {
-        String suffix = checkSuffix(fileName);
-        int type = MatchType(suffix);
-        String timestamp = TimeUtil.getTiemModle(date, "yyyy/MM/dd");
-        String folder = switch (type) {
-            case 0 -> "pic/";
-            case 1 -> "video/";
-            case 2 -> "txt/";
-            default -> "other/";
-        };
-        return new StringBuilder(UPLOAD_BASE_PATH).append(folder).append(timestamp).append('/').toString();
+        return getStorageService().getUploadPath(fileName, date);
     }
 
     /**
      * 按后缀返回分类编码：0 图片、1 视频、2 文本、9 其他。
      * <p>
-     * 读取不可变常量 {@code MEDIA_IMG_SUFFIXES}/{@code MEDIA_VIDEO_SUFFIXES}/{@code MEDIA_TXT_SUFFIXES}，
+     * 委托当前 {@link StorageService}（默认实现读取不可变常量
+     * {@code MEDIA_IMG_SUFFIXES}/{@code MEDIA_VIDEO_SUFFIXES}/{@code MEDIA_TXT_SUFFIXES}），
      * 不受已弃用的 {@code _MEDIA_*} 字段影响；需要自定义白名单请使用
      * {@link #isAllowedSuffix(String, String...)}。
      *
@@ -112,50 +123,19 @@ public final class UploadUtil {
      * @return 分类编码
      */
     public static Integer MatchType(String type) {
-        if (type == null) {
-            return 9;
-        }
-        String normalized = type.toLowerCase(Locale.ROOT);
-        if (MEDIA_IMG_SUFFIXES.contains(normalized)) {
-            return 0;
-        }
-        if (MEDIA_VIDEO_SUFFIXES.contains(normalized)) {
-            return 1;
-        }
-        if (MEDIA_TXT_SUFFIXES.contains(normalized)) {
-            return 2;
-        }
-        return 9;
+        return getStorageService().matchType(type);
     }
 
     /**
-     * 判断文件名后缀是否在允许的白名单内（忽略大小写，白名单项可带或不带前导点）。
+     * 判断文件名后缀是否在允许的白名单内（忽略大小写，白名单项可带或不带前导点），
+     * 委托当前 {@link StorageService} 实现。
      *
      * @param fileName 原始文件名，仅按最后一个点提取后缀，不使用其路径部分
      * @param allowedSuffixes 允许的后缀白名单，如 {@code ".jpg", ".png"}；为空时不放行
      * @return 后缀在白名单内返回 true
      */
     public static boolean isAllowedSuffix(String fileName, String... allowedSuffixes) {
-        if (fileName == null || fileName.isBlank() || allowedSuffixes == null || allowedSuffixes.length == 0) {
-            return false;
-        }
-        String suffix = checkSuffix(fileName);
-        for (String allowed : allowedSuffixes) {
-            if (allowed == null) {
-                continue;
-            }
-            String normalized = allowed.trim().toLowerCase(Locale.ROOT);
-            if (normalized.isEmpty()) {
-                continue;
-            }
-            if (!normalized.startsWith(".")) {
-                normalized = "." + normalized;
-            }
-            if (suffix.equals(normalized)) {
-                return true;
-            }
-        }
-        return false;
+        return getStorageService().isAllowedSuffix(fileName, allowedSuffixes);
     }
 
     protected static String reFileName() {

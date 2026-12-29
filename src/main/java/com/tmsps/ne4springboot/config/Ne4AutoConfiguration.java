@@ -1,18 +1,26 @@
 package com.tmsps.ne4springboot.config;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.SqlLogger;
+import com.tmsps.ne4springboot.storage.LocalStorageService;
+import com.tmsps.ne4springboot.storage.StorageService;
+import com.tmsps.ne4springboot.util.UploadUtil;
 
 /**
  * Ne4 自动配置：从 Spring {@link Environment} 读取 {@code ne4.*} 开关并注入静态读取入口，
  * 保证未构造 {@code BaseMySQLService}（只用静态工具类或自定义 {@code IBaseService} 实现）时
  * {@code application.yml} 中的开关同样生效。
  * <p>
- * 未配置的键会清除静态覆盖，回退到系统属性/环境变量/默认值；不注册任何会改变既有 Bean 装配的组件。
+ * 未配置的键会清除静态覆盖，回退到系统属性/环境变量/默认值；默认注册 {@link StorageService}
+ * （可用 {@code @ConditionalOnMissingBean} 被业务自定义 Bean 覆盖）并将其注册为 {@code UploadUtil} 的默认实现。
  */
 @AutoConfiguration
 @EnableConfigurationProperties(Ne4Properties.class)
@@ -21,5 +29,23 @@ public class Ne4AutoConfiguration {
 	public Ne4AutoConfiguration(Environment environment) {
 		OrmMappingSupport.configure(environment);
 		SqlLogger.configure(environment);
+	}
+
+	/**
+	 * 默认本地上传存储实现；业务可提供自己的 {@link StorageService} Bean 覆盖。
+	 */
+	@Bean
+	@ConditionalOnMissingBean(StorageService.class)
+	public StorageService storageService() {
+		return new LocalStorageService();
+	}
+
+	/**
+	 * 容器启动完成后把生效的 {@link StorageService} 注册到静态工具入口；未启用自动配置时
+	 * {@code UploadUtil} 继续使用内置默认实现，行为不变。
+	 */
+	@Bean
+	public SmartInitializingSingleton ne4StorageServiceRegistrar(ObjectProvider<StorageService> storageServices) {
+		return () -> storageServices.ifAvailable(UploadUtil::setStorageService);
 	}
 }
