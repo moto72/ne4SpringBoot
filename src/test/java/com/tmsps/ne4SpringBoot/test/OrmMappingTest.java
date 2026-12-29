@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Timestamp;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.tmsps.ne4springboot.annotation.Column;
@@ -38,6 +40,11 @@ import com.tmsps.ne4springboot.orm.ORMUtil;
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
 /**
  * WP-1 映射层止血回归测试：对应评审附录 P1~P5 与 SQL 生成边界。
  */
@@ -46,6 +53,114 @@ class OrmMappingTest {
     @AfterEach
     void resetStrictSwitch() {
         System.clearProperty(OrmMappingSupport.STRICT_MAPPING_PROPERTY);
+        System.clearProperty("ne4.orm.inherited-fields");
+    }
+
+    @Test
+    void lossyNumericConversionsFollowStrictSwitch() {
+        Map<String, Object> decimal = new HashMap<>();
+        decimal.put("id", 1L);
+        decimal.put("count", new BigDecimal("3.14"));
+        NeMappingException fractional = assertThrows(NeMappingException.class,
+                () -> ORMUtil.fillMapToBean(Typed.class, decimal));
+        assertFalse(fractional.getMessage().contains("3.14"));
+
+        Map<String, Object> overflow = new HashMap<>();
+        overflow.put("id", 1L);
+        overflow.put("amount", 3000000000L);
+        NeMappingException overflowError = assertThrows(NeMappingException.class,
+                () -> ORMUtil.fillMapToBean(Typed.class, overflow));
+        assertFalse(overflowError.getMessage().contains("3000000000"));
+
+        System.setProperty(OrmMappingSupport.STRICT_MAPPING_PROPERTY, "false");
+        Typed lenient = ORMUtil.fillMapToBean(Typed.class, decimal);
+        assertNotNull(lenient);
+        assertNull(lenient.getFieldValByName("count"));
+        Typed lenientOverflow = ORMUtil.fillMapToBean(Typed.class, overflow);
+        assertNotNull(lenientOverflow);
+        assertNull(lenientOverflow.getFieldValByName("amount"));
+    }
+
+    @Test
+    void numericZeroAndOneConvertToBoolean() {
+        assertEquals(Boolean.TRUE, fillTyped("flag", Integer.valueOf(1)).getFieldValByName("flag"));
+        assertEquals(Boolean.FALSE, fillTyped("flag", Integer.valueOf(0)).getFieldValByName("flag"));
+        assertEquals(Boolean.TRUE, fillTyped("flag", 1L).getFieldValByName("flag"));
+        assertEquals(Boolean.FALSE, fillTyped("flag", 0L).getFieldValByName("flag"));
+        assertThrows(NeMappingException.class, () -> fillTyped("flag", 2L));
+    }
+
+    @Test
+    void exceptionMessageAndWarnLogDoNotExposeFieldValues() {
+        Map<String, Object> enumRow = new HashMap<>();
+        enumRow.put("id", 1L);
+        enumRow.put("state", "SECRET-ENUM-VALUE");
+        NeMappingException enumError = assertThrows(NeMappingException.class,
+                () -> ORMUtil.fillMapToBean(EnumRow.class, enumRow));
+        assertNoSecret(enumError, "SECRET-ENUM-VALUE");
+
+        Map<String, Object> dateRow = new HashMap<>();
+        dateRow.put("id", 1L);
+        dateRow.put("happenedAt", "SECRET-DATE");
+        NeMappingException dateError = assertThrows(NeMappingException.class,
+                () -> ORMUtil.fillMapToBean(Typed.class, dateRow));
+        assertNoSecret(dateError, "SECRET-DATE");
+
+        Logger logger = (Logger) LoggerFactory.getLogger(OrmMappingSupport.class);
+        Level original = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        System.setProperty(OrmMappingSupport.STRICT_MAPPING_PROPERTY, "false");
+        try {
+            ORMUtil.fillMapToBean(EnumRow.class, enumRow);
+            ORMUtil.fillMapToBean(Typed.class, dateRow);
+            assertFalse(appender.list.isEmpty());
+            for (ILoggingEvent event : appender.list) {
+                String message = event.getFormattedMessage();
+                assertFalse(message.contains("SECRET-ENUM-VALUE"), message);
+                assertFalse(message.contains("SECRET-DATE"), message);
+            }
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+            logger.setLevel(original);
+        }
+    }
+
+    @Test
+    void setValtoFieldPropagatesWriteFailureInLenientMode() {
+        System.setProperty(OrmMappingSupport.STRICT_MAPPING_PROPERTY, "false");
+        Typed typed = new Typed();
+        assertFalse(typed.setValtoField("count", "not-a-number-secret"));
+        assertNull(typed.getFieldValByName("count"));
+        assertTrue(typed.setValtoField("count", 5L));
+        assertEquals(5L, typed.getFieldValByName("count"));
+    }
+
+    @Test
+    void inheritedFieldsSwitchExcludesParentColumnsMissingFromChildTable() {
+        System.setProperty("ne4.orm.inherited-fields", "false");
+        List<String> names = ClassUtil.getClassFields(Child.class).stream().map(Field::getName)
+                .collect(Collectors.toList());
+        assertEquals(List.of("name"), names);
+        assertEquals("insert into child(`name`) values (?)", MySQLUtil.getInsSQL(Child.class));
+    }
+
+    private static Typed fillTyped(String field, Object value) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", 1L);
+        row.put(field, value);
+        return ORMUtil.fillMapToBean(Typed.class, row);
+    }
+
+    private static void assertNoSecret(Throwable error, String secret) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current.getMessage() != null) {
+                assertFalse(current.getMessage().contains(secret), "异常链不应包含字段值: " + current.getMessage());
+            }
+        }
     }
 
     @Test
@@ -253,8 +368,20 @@ class OrmMappingTest {
         @PK
         private Long id;
         private Long count;
+        private Integer amount;
         private Boolean flag;
         private LocalDateTime happenedAt;
+    }
+
+    @Table("enum_row")
+    static class EnumRow extends DataModel {
+        @PK
+        private Long id;
+        private State state;
+    }
+
+    enum State {
+        OK, FAIL
     }
 
     @Table("all_insert_excluded")

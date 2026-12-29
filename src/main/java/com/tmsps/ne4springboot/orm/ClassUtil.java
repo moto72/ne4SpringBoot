@@ -163,10 +163,13 @@ public class ClassUtil {
 	 */
 	public static List<Field> getClassFields(Class<?> clazz) {
 		List<Class<?>> hierarchy = new ArrayList<Class<?>>();
-		for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
-			hierarchy.add(current);
+		hierarchy.add(clazz);
+		if (OrmMappingSupport.isInheritedFieldsEnabled()) {
+			for (Class<?> current = clazz.getSuperclass(); current != null && current != Object.class; current = current.getSuperclass()) {
+				hierarchy.add(current);
+			}
+			Collections.reverse(hierarchy);
 		}
-		Collections.reverse(hierarchy);
 		LinkedHashMap<String, Field> fieldsByName = new LinkedHashMap<String, Field>();
 		for (Class<?> current : hierarchy) {
 			for (Field field : current.getDeclaredFields()) {
@@ -469,25 +472,27 @@ public class ClassUtil {
 	 * 给字段赋值：赋值前按字段类型转换；转换或赋值失败时严格模式抛出 {@link NeMappingException}，
 	 * 宽松模式输出 WARN 并跳过该字段。
 	 */
-	public static void setClassVal(Field field, Object obj, Object val) {
+	public static boolean setClassVal(Field field, Object obj, Object val) {
 		Object converted;
 		try {
 			converted = OrmMappingSupport.convert(val, field.getType());
 		} catch (RuntimeException e) {
 			OrmMappingSupport.handleFailure("字段赋值", field, val, e);
-			return;
+			return false;
 		}
 		if (converted == null && field.getType().isPrimitive()) {
 			OrmMappingSupport.handleFailure("字段赋值", field, val,
 					new IllegalArgumentException("null 不能赋给基本类型"));
-			return;
+			return false;
 		}
 		boolean acc = field.canAccess(obj);
 		field.setAccessible(true);
 		try {
 			field.set(obj, converted);
+			return true;
 		} catch (Exception e) {
 			OrmMappingSupport.handleFailure("字段赋值", field, val, asRuntime(e));
+			return false;
 		} finally {
 			field.setAccessible(acc);
 		}

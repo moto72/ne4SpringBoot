@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### 行为修正（WP-1b 映射转换补丁）
+
+- 数值转换不再静默截断：目标为整数类型时，带小数部分或超出目标范围的值在严格模式抛 `NeMappingException`，宽松模式输出 WARN 并跳过该字段（`true` 时严格）。
+- `TINYINT(1)` 等数值 `0`/`1` 可无损转换为 `Boolean`，其余数值仍视为不支持。
+- 映射异常信息与 WARN 日志不再拼接原始异常 message，只包含异常类型名，避免枚举/日期解析等原始消息带出字段值。
+- `ClassUtil.setClassVal` 改为返回 boolean；`DataModel.setValtoField` 在宽松模式写入失败时返回 `false`。
+- 新增开关 `ne4.orm.inherited-fields`：默认 `true`（沿继承链映射父类字段）；设为 `false` 时仅映射当前类声明字段，适用于父类字段不在子表中的场景。
+
 ### 行为修正（WP-2b 动态条件补丁）
 
 - `NeParamTools.handleSql` 定位 `AND`/`WHERE` 关键字与占位符时跳过引号与注释区段（`--`、`#`、块注释），修复字符串字面量或注释含关键字时条件被截断的问题。

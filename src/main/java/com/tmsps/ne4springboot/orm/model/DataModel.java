@@ -65,8 +65,7 @@ public class DataModel implements Serializable {
 					new IllegalArgumentException("字段不存在或不可访问"));
 			return false;
 		}
-		ClassUtil.setClassVal(field, this, fieldValue);
-		return true;
+		return ClassUtil.setClassVal(field, this, fieldValue);
 	}
 	
 	public String toJsonString() {
