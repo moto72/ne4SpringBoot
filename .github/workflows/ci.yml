@@ -54,13 +54,41 @@ jobs:
 
   # OSV-Scanner 原生支持 Maven pom.xml 作为 lockfile；
   # 若远端运行失败，按 R-5 替代方案改用 actions/dependency-review-action（仅 PR）或 org.owasp:dependency-check-maven
+  # 可复用工作流内部固定使用 osv-scanner-action@v2.8.1 与 reporter（--fail-on-vuln=true）并默认解析 pom 传递依赖；
+  # 本处仅追加 --all-packages 让原始 JSON 输出包含全部被扫描包集合（扫描范围与门禁判定语义不变）。
   vulnerability-scan:
     name: Dependency vulnerability scan (OSV-Scanner)
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.1
     with:
       scan-args: |-
         --lockfile=./pom.xml
+        --all-packages
+      # 仅把原始 results.json 导出为 job 输出，供后续归档；不改变门禁
+      export-results: true
     permissions:
       actions: read
       contents: read
       security-events: write
+
+  # 可复用工作流不归档 results.json，这里单独 job 把它上传为 artifact；
+  # if: always() 保证门禁因检出漏洞失败时仍能取到明细
+  osv-results-archive:
+    name: Archive OSV Scanner raw results
+    needs: vulnerability-scan
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write OSV raw results to file
+        if: always()
+        env:
+          OSV_RESULTS: ${{ needs.vulnerability-scan.outputs.results }}
+        run: printf '%s\n' "$OSV_RESULTS" > osv-results.json
+
+      - name: Upload OSV Scanner raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OSV Scanner raw results
+          path: osv-results.json
+          retention-days: 5
+          if-no-files-found: warn
