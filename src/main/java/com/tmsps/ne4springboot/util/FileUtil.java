@@ -30,6 +30,15 @@ public class FileUtil {
         }
     }
 
+    /**
+     * 删除目录（仅能删除空目录或文件）。
+     * <p>
+     * 内部使用 {@link Files#deleteIfExists(Path)}，目录非空时删除失败并返回 {@code false}；
+     * 需要递归删除目录树时，请使用 {@link #deleteRecursively(Path, Path)} 并传入受控的根目录。
+     *
+     * @param dirPath 目录路径
+     * @return 删除成功或目标本就不存在时返回 true
+     */
     public static boolean DelDir(String dirPath) {
         try {
             return Files.deleteIfExists(Path.of(dirPath)) || !Files.exists(Path.of(dirPath));
@@ -139,10 +148,38 @@ public class FileUtil {
         return index <= 0 ? fname : fname.substring(0, index);
     }
 
+    /**
+     * 创建或复用二维码图片文件（{@code <videoId>.png}）。
+     * <p>
+     * {@code videoId} 必须是单段文件名称（不含路径分隔符、不是 {@code .}/{@code ..}），
+     * 且解析后的文件父目录必须等于目标目录，否则抛 {@link IllegalArgumentException}。
+     *
+     * @param date 日期，用于生成按日分类的目录
+     * @param videoId 视频标识，必须为单段名称
+     * @return 二维码文件
+     * @throws IllegalArgumentException videoId 非法或解析后越出目标目录时抛出
+     */
     public static File getTdCode(Timestamp date, String videoId) {
+        if (videoId == null || videoId.isBlank() || ".".equals(videoId) || "..".equals(videoId)
+                || videoId.indexOf('/') >= 0 || videoId.indexOf('\\') >= 0) {
+            throw new IllegalArgumentException("videoId 必须为单段文件名称");
+        }
         String fileName = videoId + ".png";
-        Path directory = Path.of(UploadUtil.getUploadPath(fileName, date));
-        Path file = directory.resolve(fileName);
+        Path segment;
+        try {
+            segment = Path.of(fileName);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("videoId 必须为单段文件名称");
+        }
+        if (segment.isAbsolute() || segment.getNameCount() != 1
+                || !segment.getFileName().toString().equals(fileName)) {
+            throw new IllegalArgumentException("videoId 必须为单段文件名称");
+        }
+        Path directory = Path.of(UploadUtil.getUploadPath(fileName, date)).toAbsolutePath().normalize();
+        Path file = directory.resolve(segment).normalize();
+        if (file.getParent() == null || !file.getParent().equals(directory)) {
+            throw new IllegalArgumentException("videoId 解析后不在目标目录内");
+        }
         try {
             Files.createDirectories(directory);
             if (Files.notExists(file)) {
@@ -152,6 +189,35 @@ public class FileUtil {
             log.warn("二维码文件创建失败: {}", file, e);
         }
         return file.toFile();
+    }
+
+    /**
+     * 在受控根目录内递归删除目标路径。
+     * <p>
+     * {@code target} 规范化后必须严格位于 {@code root} 之内（不能等于 root 本身，也不能是 root 外的兄弟路径），
+     * 否则不删除任何内容并返回 {@code false}。
+     *
+     * @param root 受控根目录
+     * @param target 待删除目标
+     * @return 删除成功返回 true；目标越界或删除失败返回 false
+     */
+    public static boolean deleteRecursively(Path root, Path target) {
+        if (root == null || target == null) {
+            return false;
+        }
+        try {
+            Path normalizedRoot = root.toAbsolutePath().normalize();
+            Path normalizedTarget = target.toAbsolutePath().normalize();
+            if (normalizedTarget.equals(normalizedRoot) || !normalizedTarget.startsWith(normalizedRoot)) {
+                log.warn("递归删除被拒绝：目标不在受控根目录内");
+                return false;
+            }
+            deleteRecursively(normalizedTarget);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            log.warn("文件夹递归删除失败", e);
+            return false;
+        }
     }
 
     public static void close(OutputStream outputStream) {

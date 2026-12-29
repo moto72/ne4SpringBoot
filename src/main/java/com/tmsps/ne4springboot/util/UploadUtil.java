@@ -4,8 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 import org.slf4j.Logger;
@@ -20,14 +20,27 @@ import jakarta.servlet.http.HttpServletRequest;
 public final class UploadUtil {
     private static final Logger log = LoggerFactory.getLogger(UploadUtil.class);
 
-    public static String _MEDIA_IMG = ".jpg,.jpeg,.png,.gif,.bmp";
-    public static String _MEDIA_VIDEO = ".flv,.avi,.mp4";
-    public static String _MEDIA_TXT = ".txt";
-    public static String BASEPATH = File.separator;
+    /** 允许的图片后缀白名单（不可变集合）。 */
+    public static final List<String> _MEDIA_IMG = List.of(".jpg", ".jpeg", ".png", ".gif", ".bmp");
+    /** 允许的视频后缀白名单（不可变集合）。 */
+    public static final List<String> _MEDIA_VIDEO = List.of(".flv", ".avi", ".mp4");
+    /** 允许的文本后缀白名单（不可变集合）。 */
+    public static final List<String> _MEDIA_TXT = List.of(".txt");
+    /** 上传根路径前缀（不可变常量）。 */
+    public static final String BASEPATH = File.separator;
 
     private UploadUtil() {
     }
 
+    /**
+     * 获取 Web 应用根目录的真实磁盘路径。
+     *
+     * @deprecated 嵌入式容器（如可执行 jar）中 {@code ServletContext#getRealPath("/")} 可能返回
+     *             {@code null} 或不稳定，且把上传文件写入 Web 应用目录存在安全风险；
+     *             请改用外部配置的上传根目录，并使用 {@code FileUtil.deleteRecursively(root, target)}
+     *             约束删除范围。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
     public static String getRealPath(HttpServletRequest request) {
         return request.getServletContext().getRealPath("/");
     }
@@ -56,16 +69,46 @@ public final class UploadUtil {
             return 9;
         }
         String normalized = type.toLowerCase(Locale.ROOT);
-        if (containsSuffix(_MEDIA_IMG, normalized)) {
+        if (_MEDIA_IMG.contains(normalized)) {
             return 0;
         }
-        if (containsSuffix(_MEDIA_VIDEO, normalized)) {
+        if (_MEDIA_VIDEO.contains(normalized)) {
             return 1;
         }
-        if (containsSuffix(_MEDIA_TXT, normalized)) {
+        if (_MEDIA_TXT.contains(normalized)) {
             return 2;
         }
         return 9;
+    }
+
+    /**
+     * 判断文件名后缀是否在允许的白名单内（忽略大小写，白名单项可带或不带前导点）。
+     *
+     * @param fileName 原始文件名，仅按最后一个点提取后缀，不使用其路径部分
+     * @param allowedSuffixes 允许的后缀白名单，如 {@code ".jpg", ".png"}；为空时不放行
+     * @return 后缀在白名单内返回 true
+     */
+    public static boolean isAllowedSuffix(String fileName, String... allowedSuffixes) {
+        if (fileName == null || fileName.isBlank() || allowedSuffixes == null || allowedSuffixes.length == 0) {
+            return false;
+        }
+        String suffix = checkSuffix(fileName);
+        for (String allowed : allowedSuffixes) {
+            if (allowed == null) {
+                continue;
+            }
+            String normalized = allowed.trim().toLowerCase(Locale.ROOT);
+            if (normalized.isEmpty()) {
+                continue;
+            }
+            if (!normalized.startsWith(".")) {
+                normalized = "." + normalized;
+            }
+            if (suffix.equals(normalized)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected static String reFileName() {
@@ -119,9 +162,5 @@ public final class UploadUtil {
         };
     }
 
-    private static boolean containsSuffix(String configuredSuffixes, String suffix) {
-        return Arrays.stream(configuredSuffixes.split(","))
-                .map(String::trim)
-                .anyMatch(suffix::equals);
-    }
 }
+

@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### 行为修正（WP-4 文件与上传止血）
+
+- `FileUtil.getTdCode` 校验 `videoId` 必须为单段名称（拒绝 `/`、`\`、`.`/`..`、绝对路径与多段路径），且解析后的文件父目录必须等于目标目录，否则抛 `IllegalArgumentException`。
+- 新增 `FileUtil.deleteRecursively(Path root, Path target)`：`target` 规范化后必须严格位于 `root` 之内，越界（含 `..`、绝对路径、兄弟前缀目录、root 自身）返回 `false` 且不删除任何内容。
+- `FileUtil.DelDir` 补充 Javadoc：仅能删除空目录或文件，非空返回 `false`；递归删除目录树请使用 `deleteRecursively(root, target)`。
+- `UploadUtil._MEDIA_IMG`/`_MEDIA_VIDEO`/`_MEDIA_TXT` 改为 `public static final` 不可变 `List<String>` 白名单，`BASEPATH` 改为 `public static final String`（直接访问这些字段的下游代码需重新编译）。
+- 新增 `UploadUtil.isAllowedSuffix(String fileName, String... allowedSuffixes)` 后缀白名单校验；`UploadUtil.getRealPath` 标记 `@Deprecated`，说明嵌入式容器下可能返回 `null` 且不建议写入 Web 应用目录。
+
 ### 行为修正（WP-3b 写操作参数校验开关与配置注入）
 
 - 新增开关 `ne4.orm.strict-arguments`：默认 `true`（`update`/`updateTemplate` 空对象或空主键、`deleteById` 空主键抛 `IllegalArgumentException`）；设为 `false` 时退回旧返回值（`update` 返回 `0`，`updateTemplate`/`deleteById` 返回 `-1`，空主键继续执行旧 SQL）并输出 WARN。迁移方式：存量项目若依赖旧返回值，配置 `ne4.orm.strict-arguments=false` 过渡，再逐步适配异常语义。
