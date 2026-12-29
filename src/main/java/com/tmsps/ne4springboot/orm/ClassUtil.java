@@ -35,20 +35,7 @@ public class ClassUtil {
 	 *	@date： 2023/05/19
 	 */
 	public static String getTableName(Class<? extends DataModel> clazz) {
-		// 没有Table注解，返回类的SimplName
-		if (!clazz.isAnnotationPresent(Table.class)) {
-			return clazz.getSimpleName().toString();
-		}
-		// Table注解的value值不为空，返回value的值为表名称
-		if (StrUtil.isNotBlank(clazz.getAnnotation(Table.class).value())) {
-			return clazz.getAnnotation(Table.class).value();
-		}
-		//Table注解的TableName值不为空，返回TableName的值为表名称
-		if (StrUtil.isNotBlank(clazz.getAnnotation(Table.class).TableName())) {
-			return clazz.getAnnotation(Table.class).TableName();
-		}
-		// 未找到显式的表明，返回约定的类名称作为表名称
-		return clazz.getSimpleName().toString();
+		return EntityMetadataCache.get(clazz).getTableName();
 	}
 
 	/**
@@ -57,16 +44,7 @@ public class ClassUtil {
 	 *	@date： 2023/05/20
 	 */
 	public static List<String> getPropertyName(Class<?> clazz) {
-		List<String> list = new ArrayList<String>();
-		List<Field> fields = getClassFields(clazz);
-		for (Field field : fields) {
-			// 剔除不参与映射字段@NotMap、合成字段synthetic
-			if (field.isAnnotationPresent((Class<? extends Annotation>) NotMap.class) || field.isSynthetic()) {
-				continue;
-			}
-			list.add(getColumnName(field));
-		}
-		return list;
+		return EntityMetadataCache.get(clazz).getPropertyNames();
 	}
 	
 	/**
@@ -90,63 +68,32 @@ public class ClassUtil {
 	 *	@date： 2023/05/20
 	 */
 	public static List<String> getPropertyNameWithoutPk(Class<?> clazz) {
-		List<String> list = new ArrayList<String>();
-		List<Field> fields = getClassFields(clazz);
-		for (Field field : fields) {
-			// 剔除不参与映射字段@NotMap、合成字段synthetic
-			if (field.isAnnotationPresent((Class<? extends Annotation>) NotMap.class) || field.isAnnotationPresent((Class<? extends Annotation>) PK.class) || field.isSynthetic()) {
-				continue;
-			}
-			list.add(getColumnName(field));
-		}
-		return list;
+		return EntityMetadataCache.get(clazz).getPropertyNamesWithoutPk();
 	}
 
 	/**
 	 * 返回可参与更新的数据库列名，不包含主键、更新忽略字段和 updateable=false 字段。
 	 */
 	public static List<String> getUpdateablePropertyNames(Class<?> clazz) {
-		List<String> list = new ArrayList<String>();
-		for (Field field : getClassFields(clazz)) {
-			if (field.isAnnotationPresent(PK.class) || field.isAnnotationPresent(UpdateIgnore.class)) {
-				continue;
-			}
-			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
-				continue;
-			}
-			list.add(getColumnName(field));
-		}
-		return list;
+		return EntityMetadataCache.get(clazz).getUpdateablePropertyNames();
 	}
 
 	/**
 	 * 获取字段对应的数据库列名；Column.name 为空时沿用 Java 字段名。
 	 */
 	public static String getColumnName(Field field) {
-		Column column = field.getAnnotation(Column.class);
-		return column != null && StrUtil.isNotBlank(column.name()) ? column.name() : field.getName();
+		return EntityMetadataCache.columnName(field);
 	}
 
 	/**
 	 * 返回可参与插入的字段，保持声明顺序以保证 SQL 与参数位置一致。
 	 */
 	public static List<Field> getInsertableFields(Class<?> clazz) {
-		List<Field> list = new ArrayList<Field>();
-		for (Field field : getClassFields(clazz)) {
-			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).insertable()) {
-				continue;
-			}
-			list.add(field);
-		}
-		return list;
+		return EntityMetadataCache.get(clazz).getInsertableFields();
 	}
 
 	public static List<String> getInsertablePropertyNames(Class<?> clazz) {
-		List<String> list = new ArrayList<String>();
-		for (Field field : getInsertableFields(clazz)) {
-			list.add(getColumnName(field));
-		}
-		return list;
+		return EntityMetadataCache.get(clazz).getInsertablePropertyNames();
 	}
 
 	public static List<Object> getInsertableValues(Object obj) {
@@ -162,28 +109,7 @@ public class ClassUtil {
 	 * 子类同名（遮蔽）字段覆盖父类字段并保留父类字段的声明位置。
 	 */
 	public static List<Field> getClassFields(Class<?> clazz) {
-		List<Class<?>> hierarchy = new ArrayList<Class<?>>();
-		hierarchy.add(clazz);
-		if (OrmMappingSupport.isInheritedFieldsEnabled()) {
-			for (Class<?> current = clazz.getSuperclass(); current != null && current != Object.class; current = current.getSuperclass()) {
-				hierarchy.add(current);
-			}
-			Collections.reverse(hierarchy);
-		}
-		LinkedHashMap<String, Field> fieldsByName = new LinkedHashMap<String, Field>();
-		for (Class<?> current : hierarchy) {
-			for (Field field : current.getDeclaredFields()) {
-				int modifiers = field.getModifiers();
-				if (field.isSynthetic() || Modifier.isStatic(modifiers) || Modifier.isTransient(modifiers)) {
-					continue;
-				}
-				if (field.isAnnotationPresent(NotMap.class)) {
-					continue;
-				}
-				fieldsByName.put(field.getName(), field);
-			}
-		}
-		return new ArrayList<Field>(fieldsByName.values());
+		return EntityMetadataCache.get(clazz).getFields();
 	}
 
 	/**
@@ -422,38 +348,21 @@ public class ClassUtil {
 	 * 候选中推断；推断不到时严格模式抛出 {@link NeMappingException}，宽松模式输出 WARN 并退回第一个映射字段。
 	 */
 	public static Field getIdField(Class<?> clazz) {
-		List<Field> fields = getClassFields(clazz);
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
+		List<Field> fields = metadata.getFields();
 		if (fields.isEmpty()) {
 			throw new NeMappingException("实体没有任何可映射字段: " + clazz.getName());
 		}
-		for (Field field : fields) {
-			if (field.isAnnotationPresent((Class<? extends Annotation>) PK.class)) {
-				return field;
-			}
+		Field idField = metadata.getPrimaryKeyField();
+		if (idField != null) {
+			return idField;
 		}
-		String tableId = resolveTableName(clazz) + "_id";
-		for (Field field : fields) {
-			String fieldName = field.getName();
-			String columnName = getColumnName(field);
-			if ("id".equalsIgnoreCase(fieldName) || tableId.equalsIgnoreCase(fieldName)
-					|| "id".equalsIgnoreCase(columnName) || tableId.equalsIgnoreCase(columnName)) {
-				return field;
-			}
-		}
+		String tableId = metadata.getTableName() + "_id";
 		OrmMappingSupport.handleFailure("主键推断", clazz.getName() + "（候选字段: id、" + tableId + "）",
 				new IllegalArgumentException("未找到 @PK 标注且无法从 id 或 " + tableId + " 推断主键"));
 		// 宽松模式兼容旧行为：退回第一个映射字段
 		return fields.get(0);
 	}// #getIdField
-
-	private static String resolveTableName(Class<?> clazz) {
-		if (DataModel.class.isAssignableFrom(clazz)) {
-			@SuppressWarnings("unchecked")
-			Class<? extends DataModel> modelClass = (Class<? extends DataModel>) clazz;
-			return getTableName(modelClass);
-		}
-		return clazz.getSimpleName();
-	}
 
 	public static Object getClassVal(Field field, Object obj) {
 		boolean acc = field.canAccess(obj);

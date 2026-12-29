@@ -87,9 +87,10 @@ public final class OrmMappingSupport {
 		strictMappingOverride = Boolean.valueOf(enabled);
 	}
 
-	/** 静态 setter：直接指定继承字段映射开关。 */
+	/** 静态 setter：直接指定继承字段映射开关；切换时失效实体元数据缓存。 */
 	public static void setInheritedFields(boolean enabled) {
 		inheritedFieldsOverride = Boolean.valueOf(enabled);
+		EntityMetadataCache.clear();
 	}
 
 	/** 静态 setter：直接指定写操作参数校验开关。 */
@@ -112,6 +113,8 @@ public final class OrmMappingSupport {
 		strictMappingOverride = parseBoolean(environment.getProperty(STRICT_MAPPING_PROPERTY));
 		inheritedFieldsOverride = parseBoolean(environment.getProperty(INHERITED_FIELDS_PROPERTY));
 		strictArgumentsOverride = parseBoolean(environment.getProperty(STRICT_ARGUMENTS_PROPERTY));
+		// 继承开关可能变化：失效缓存；元数据键同时包含开关状态，即使走系统属性也会命中正确状态
+		EntityMetadataCache.clear();
 	}
 
 	private static Boolean parseBoolean(String value) {
