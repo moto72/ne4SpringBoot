@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -98,6 +99,9 @@ class OrmMappingTest {
         NeMappingException enumError = assertThrows(NeMappingException.class,
                 () -> ORMUtil.fillMapToBean(EnumRow.class, enumRow));
         assertNoSecret(enumError, "SECRET-ENUM-VALUE");
+        assertFalse(enumError.getMessage().contains("No enum constant"));
+        assertTrue(enumError.getMessage().matches("(?s).*[A-Za-z_$][\\w.$]*:\\d+.*"),
+                "异常信息应包含 cause 首个代码位置: " + enumError.getMessage());
 
         Map<String, Object> dateRow = new HashMap<>();
         dateRow.put("id", 1L);
@@ -105,6 +109,8 @@ class OrmMappingTest {
         NeMappingException dateError = assertThrows(NeMappingException.class,
                 () -> ORMUtil.fillMapToBean(Typed.class, dateRow));
         assertNoSecret(dateError, "SECRET-DATE");
+        assertTrue(dateError.getMessage().matches("(?s).*[A-Za-z_$][\\w.$]*:\\d+.*"),
+                "异常信息应包含 cause 首个代码位置: " + dateError.getMessage());
 
         Logger logger = (Logger) LoggerFactory.getLogger(OrmMappingSupport.class);
         Level original = logger.getLevel();
@@ -121,12 +127,57 @@ class OrmMappingTest {
                 String message = event.getFormattedMessage();
                 assertFalse(message.contains("SECRET-ENUM-VALUE"), message);
                 assertFalse(message.contains("SECRET-DATE"), message);
+                assertTrue(message.matches("(?s).*[A-Za-z_$][\\w.$]*:\\d+.*"),
+                        "WARN 日志应包含 cause 首个代码位置: " + message);
             }
         } finally {
             logger.detachAppender(appender);
             appender.stop();
             logger.setLevel(original);
         }
+    }
+
+    @Test
+    void setClassValKeepsVoidSignatureAndTrySetClassValReturnsBoolean() throws Exception {
+        Method setClassVal = ClassUtil.class.getMethod("setClassVal", Field.class, Object.class, Object.class);
+        assertEquals(void.class, setClassVal.getReturnType());
+        Method trySetClassVal = ClassUtil.class.getMethod("trySetClassVal", Field.class, Object.class, Object.class);
+        assertEquals(boolean.class, trySetClassVal.getReturnType());
+
+        Typed typed = new Typed();
+        Field countField = ClassUtil.getClassFields(Typed.class).stream()
+                .filter(f -> f.getName().equals("count")).findFirst().orElseThrow();
+        assertTrue((boolean) trySetClassVal.invoke(null, countField, typed, 7L));
+        assertEquals(7L, typed.getFieldValByName("count"));
+        setClassVal.invoke(null, countField, typed, 8L);
+        assertEquals(8L, typed.getFieldValByName("count"));
+    }
+
+    @Test
+    void lossyFloatingConversionsFollowStrictSwitch() {
+        Map<String, Object> largeIntegral = new HashMap<>();
+        largeIntegral.put("id", 1L);
+        largeIntegral.put("ratio", 9007199254740993L);
+        NeMappingException doubleError = assertThrows(NeMappingException.class,
+                () -> ORMUtil.fillMapToBean(Typed.class, largeIntegral));
+        assertFalse(doubleError.getMessage().contains("9007199254740993"));
+
+        Map<String, Object> floatLoss = new HashMap<>();
+        floatLoss.put("id", 1L);
+        floatLoss.put("factor", 16777217L);
+        assertThrows(NeMappingException.class, () -> ORMUtil.fillMapToBean(Typed.class, floatLoss));
+
+        Map<String, Object> exact = new HashMap<>();
+        exact.put("id", 1L);
+        exact.put("ratio", 12L);
+        exact.put("factor", 1.5d);
+        Typed typed = ORMUtil.fillMapToBean(Typed.class, exact);
+        assertEquals(12.0d, typed.getFieldValByName("ratio"));
+        assertEquals(1.5f, typed.getFieldValByName("factor"));
+
+        System.setProperty(OrmMappingSupport.STRICT_MAPPING_PROPERTY, "false");
+        Typed lenient = ORMUtil.fillMapToBean(Typed.class, largeIntegral);
+        assertNull(lenient.getFieldValByName("ratio"));
     }
 
     @Test
@@ -370,6 +421,8 @@ class OrmMappingTest {
         private Long count;
         private Integer amount;
         private Boolean flag;
+        private Double ratio;
+        private Float factor;
         private LocalDateTime happenedAt;
     }
 

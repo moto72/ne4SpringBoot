@@ -45,6 +45,10 @@ public final class SqlLogger {
 
 	/**
 	 * 从 Spring {@link org.springframework.core.env.Environment} 读取开关；未配置时清除静态覆盖。
+	 * <p>
+	 * 注意：该注入由 {@code BaseMySQLService} 构造时触发；若未构造 {@code BaseMySQLService}
+	 * （只用静态工具类或自定义 {@code IBaseService} 实现），{@code application.yml} 中的开关不会生效，
+	 * 需改用系统属性/环境变量或显式调用 {@link #setLogParameterValues(boolean)}（阶段 2 将由自动配置补齐）。
 	 */
 	public static void configure(org.springframework.core.env.Environment environment) {
 		if (environment == null) {

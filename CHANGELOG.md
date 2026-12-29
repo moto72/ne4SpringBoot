@@ -13,10 +13,12 @@
 ### 行为修正（WP-1b 映射转换补丁）
 
 - 数值转换不再静默截断：目标为整数类型时，带小数部分或超出目标范围的值在严格模式抛 `NeMappingException`，宽松模式输出 WARN 并跳过该字段（`true` 时严格）。
+- 浮点目标精确性校验（N4）：整数来源转 `Double`/`Float` 时必须是精确表示（如 `9007199254740993L → Double`、`16777217L → Float` 视为有损），严格模式抛 `NeMappingException`、宽松模式 WARN 跳过；小数来源允许常规浮点舍入。
 - `TINYINT(1)` 等数值 `0`/`1` 可无损转换为 `Boolean`，其余数值仍视为不支持。
-- 映射异常信息与 WARN 日志不再拼接原始异常 message，只包含异常类型名，避免枚举/日期解析等原始消息带出字段值。
-- `ClassUtil.setClassVal` 改为返回 boolean；`DataModel.setValtoField` 在宽松模式写入失败时返回 `false`。
+- 映射异常信息与 WARN 日志不再拼接原始异常 message，只包含异常类型名与 cause 首个非 JDK 堆栈位置（`类名:行号`），避免枚举/日期解析等原始消息带出字段值（N5）。
+- 新增 `ClassUtil.trySetClassVal(Field, Object, Object)` 返回 boolean；`ClassUtil.setClassVal` 签名（`void`）与行为不变，`DataModel.setValtoField` 与 `ORMUtil` 内部改用 `trySetClassVal`，宽松模式写入失败返回 `false`（N2）。
 - 新增开关 `ne4.orm.inherited-fields`：默认 `true`（沿继承链映射父类字段）；设为 `false` 时仅映射当前类声明字段，适用于父类字段不在子表中的场景。
+- 配置注入范围说明（N6）：`application.yml` 中的 `ne4.*` 开关仅在 `BaseMySQLService` 被 Spring 实例化、构造注入 `Environment` 时生效；只用静态工具类或自定义 `IBaseService` 实现时需改用系统属性/环境变量或静态 setter（阶段 2 由自动配置补齐）。`configure(Environment)` 会清除未配置键的静态覆盖，回退到系统属性/环境变量/默认值。
 
 ### 行为修正（WP-2b 动态条件补丁）
 

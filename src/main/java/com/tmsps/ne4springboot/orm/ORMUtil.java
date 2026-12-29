@@ -71,7 +71,7 @@ public class ORMUtil {
 			} else {
 				continue;
 			}
-			ClassUtil.setClassVal(field, obj, value);
+			ClassUtil.trySetClassVal(field, obj, value);
 		}
 		return obj;
 	}

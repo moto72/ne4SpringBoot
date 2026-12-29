@@ -100,6 +100,10 @@ public final class OrmMappingSupport {
 	/**
 	 * 从 Spring {@link Environment} 读取 {@code ne4.orm.*} 开关；未配置的键清除静态覆盖，
 	 * 回退到系统属性/环境变量/默认值。
+	 * <p>
+	 * 注意：该注入由 {@code BaseMySQLService} 构造时触发；若项目只用静态工具类或自定义
+	 * {@code IBaseService} 实现，未构造 {@code BaseMySQLService} 时 {@code application.yml} 中的开关不会生效，
+	 * 需改用系统属性/环境变量，或显式调用静态 setter（阶段 2 将由自动配置补齐）。
 	 */
 	public static void configure(Environment environment) {
 		if (environment == null) {
@@ -209,10 +213,14 @@ public final class OrmMappingSupport {
 				}
 			}
 			if (boxed == Double.class) {
-				return number.doubleValue();
+				double d = number.doubleValue();
+				checkFloatingLoss(number, targetType, Double.isFinite(d) ? new BigDecimal(d) : null);
+				return d;
 			}
 			if (boxed == Float.class) {
-				return number.floatValue();
+				float f = number.floatValue();
+				checkFloatingLoss(number, targetType, Float.isFinite(f) ? new BigDecimal((double) f) : null);
+				return f;
 			}
 			if (boxed == BigDecimal.class) {
 				return new BigDecimal(number.toString());
@@ -333,14 +341,66 @@ public final class OrmMappingSupport {
 
 	/**
 	 * 严格模式抛出映射异常；宽松模式输出 WARN（不含字段值与原始异常 message）。
+	 * 为便于定位，异常类型后附加 cause 首个非 JDK 堆栈位置（类名:行号），不携带原始 message。
 	 */
 	public static void handleFailure(String action, String target, RuntimeException cause) {
-		String causeType = cause == null ? "UnknownException" : cause.getClass().getName();
+		String causeDesc = describeCause(cause);
 		if (isStrictMapping()) {
 			throw new com.tmsps.ne4springboot.exception.NeMappingException(
-					action + "失败: " + target + "，异常类型=" + causeType);
+					action + "失败: " + target + "，异常类型=" + causeDesc);
 		}
-		log.warn("{}失败，已忽略: {}，异常类型={}", action, target, causeType);
+		log.warn("{}失败，已忽略: {}，异常类型={}", action, target, causeDesc);
+	}
+
+	/**
+	 * 描述异常：异常类型名 + cause 首个非 JDK 堆栈位置（类名:行号），不包含原始 message。
+	 */
+	private static String describeCause(RuntimeException cause) {
+		if (cause == null) {
+			return "UnknownException";
+		}
+		String type = cause.getClass().getName();
+		StackTraceElement[] trace = cause.getStackTrace();
+		if (trace == null || trace.length == 0) {
+			return type;
+		}
+		StackTraceElement origin = null;
+		for (StackTraceElement element : trace) {
+			String className = element.getClassName();
+			if (!(className.startsWith("java.") || className.startsWith("javax.") || className.startsWith("jdk.")
+					|| className.startsWith("sun."))) {
+				origin = element;
+				break;
+			}
+		}
+		if (origin == null) {
+			origin = trace[0];
+		}
+		int line = origin.getLineNumber();
+		return line >= 0 ? type + " @ " + origin.getClassName() + ":" + line
+				: type + " @ " + origin.getClassName();
+	}
+
+	/**
+	 * 浮点目标精确性校验：整数来源转 Double/Float 时必须是精确表示（如 9007199254740993L 不能静默丢精度），
+	 * 有限来源不得溢出为 Infinity；小数来源允许常规浮点舍入。
+	 */
+	private static void checkFloatingLoss(Number number, Class<?> targetType, BigDecimal exactTarget) {
+		if (exactTarget == null) {
+			boolean sourceInfinite = (number instanceof Double d && !Double.isFinite(d))
+					|| (number instanceof Float f && !Float.isFinite(f));
+			if (!sourceInfinite) {
+				throw new IllegalArgumentException("有损的数值转换（目标溢出）: " + number.getClass().getName()
+						+ " -> " + targetType.getName());
+			}
+			return;
+		}
+		BigDecimal source = new BigDecimal(number.toString());
+		boolean integralSource = source.stripTrailingZeros().scale() <= 0;
+		if (integralSource && exactTarget.compareTo(source) != 0) {
+			throw new IllegalArgumentException("有损的数值转换（精度丢失）: " + number.getClass().getName()
+					+ " -> " + targetType.getName());
+		}
 	}
 
 	/**

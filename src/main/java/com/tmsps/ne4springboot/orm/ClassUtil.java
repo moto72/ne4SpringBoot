@@ -469,10 +469,19 @@ public class ClassUtil {
 	}
 
 	/**
-	 * 给字段赋值：赋值前按字段类型转换；转换或赋值失败时严格模式抛出 {@link NeMappingException}，
-	 * 宽松模式输出 WARN 并跳过该字段。
+	 * 给字段赋值。签名（{@code void}）与行为保持不变：赋值前按字段类型转换；转换或赋值失败时严格模式抛出
+	 * {@link NeMappingException}，宽松模式输出 WARN 并跳过该字段。
+	 * 需要感知写入是否成功时请使用 {@link #trySetClassVal(Field, Object, Object)}。
 	 */
-	public static boolean setClassVal(Field field, Object obj, Object val) {
+	public static void setClassVal(Field field, Object obj, Object val) {
+		trySetClassVal(field, obj, val);
+	}
+
+	/**
+	 * 给字段赋值并返回是否写入成功：赋值前按字段类型转换；转换或赋值失败时严格模式抛出
+	 * {@link NeMappingException}，宽松模式输出 WARN、跳过该字段并返回 {@code false}。
+	 */
+	public static boolean trySetClassVal(Field field, Object obj, Object val) {
 		Object converted;
 		try {
 			converted = OrmMappingSupport.convert(val, field.getType());
