@@ -61,5 +61,6 @@ jobs:
       scan-args: |-
         --lockfile=./pom.xml
     permissions:
+      actions: read
       contents: read
       security-events: write
