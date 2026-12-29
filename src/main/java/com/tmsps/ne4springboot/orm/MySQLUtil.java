@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.tmsps.ne4springboot.annotation.Column;
+import com.tmsps.ne4springboot.annotation.NeStatus;
+import com.tmsps.ne4springboot.annotation.NeVersion;
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.annotation.UpdateIgnore;
 import com.tmsps.ne4springboot.orm.model.DataModel;
@@ -65,6 +67,7 @@ public class MySQLUtil {
 	}
 
 	public static String getUpdateSQL(final Class<? extends DataModel> clazz) {
+		Field versionField = optimisticVersionField(clazz);
 		List<String> columns = new ArrayList<String>();
 		for (Field field : ClassUtil.getClassFields(clazz)) {
 			if (field.isAnnotationPresent((Class<? extends Annotation>) PK.class)
@@ -74,9 +77,12 @@ public class MySQLUtil {
 			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
 				continue;
 			}
+			if (versionField != null && field.equals(versionField)) {
+				continue;
+			}
 			columns.add(ClassUtil.getColumnName(field));
 		}
-		if (columns.isEmpty()) {
+		if (columns.isEmpty() && versionField == null) {
 			throw new IllegalArgumentException("没有可更新字段（仅主键或字段均不可更新）: " + ClassUtil.getTableName(clazz));
 		}
 		StringBuilder sb = new StringBuilder("update").append(StrUtil.SPACE);
@@ -85,12 +91,39 @@ public class MySQLUtil {
 		for (String column : columns) {
 			sb.append('`').append(column).append("`= ?,");
 		}
+		if (versionField != null) {
+			String versionColumn = ClassUtil.getColumnName(versionField);
+			sb.append('`').append(versionColumn).append("`= `").append(versionColumn).append("` + 1,");
+		}
 		// 去掉 最后的逗号
 		sb.deleteCharAt(sb.length() - 1);
 		sb.append(StrUtil.SPACE).append("where").append(StrUtil.SPACE);
 		sb.append(ClassUtil.getColumnName(ClassUtil.getIdField(clazz))).append(StrUtil.SPACE).append("= ?");
+		if (versionField != null) {
+			sb.append(" and `").append(ClassUtil.getColumnName(versionField)).append("` = ?");
+		}
 
 		return sb.toString();
+	}
+
+	/**
+	 * 返回乐观锁版本字段：仅当 {@code ne4.orm.optimistic-lock-enabled=true} 且实体包含 {@code @NeVersion} 字段时返回。
+	 */
+	public static Field optimisticVersionField(Class<?> clazz) {
+		if (!OrmMappingSupport.isOptimisticLockEnabled()) {
+			return null;
+		}
+		return EntityMetadataCache.get(clazz).getFieldWithAnnotation(NeVersion.class);
+	}
+
+	/**
+	 * 返回逻辑删除状态字段：仅当 {@code ne4.orm.logical-delete-enabled=true} 且实体包含 {@code @NeStatus} 字段时返回。
+	 */
+	public static Field logicalDeleteField(Class<?> clazz) {
+		if (!OrmMappingSupport.isLogicalDeleteEnabled()) {
+			return null;
+		}
+		return EntityMetadataCache.get(clazz).getFieldWithAnnotation(NeStatus.class);
 	}
 
 	/**
@@ -100,26 +133,50 @@ public class MySQLUtil {
 	public static String getChangeUpdateSQL(final DataModel obj) {
 		StringBuilder sb = new StringBuilder("update ");
 		Field idField = ClassUtil.getIdField(obj.getClass());
+		Field versionField = optimisticVersionField(obj.getClass());
 		// 获取表名称
 		sb.append(ClassUtil.getTableName(obj.getClass())).append(" set ");
 		Map<Object, Object> beanKeyVals = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
 		if (beanKeyVals.isEmpty()) {
 			throw new IllegalArgumentException("没有可更新的非空字段");
 		}
+		int appended = 0;
 		for (Field field : ClassUtil.getClassFields(obj.getClass())) {
 			if (!beanKeyVals.containsKey(field.getName())) {
 				continue;
 			}
+			if (versionField != null && field.equals(versionField)) {
+				continue;
+			}
 			sb.append('`').append(ClassUtil.getColumnName(field)).append("`= ?,");
+			appended++;
+		}
+		if (appended == 0) {
+			throw new IllegalArgumentException("没有可更新的非空字段");
+		}
+		if (versionField != null) {
+			String versionColumn = ClassUtil.getColumnName(versionField);
+			sb.append('`').append(versionColumn).append("`= `").append(versionColumn).append("` + 1,");
 		}
 		// 去掉 最后的逗号
 		sb.deleteCharAt(sb.length() - 1);
 		sb.append(" where ");
 		sb.append(ClassUtil.getColumnName(idField)).append(" = ?");
+		if (versionField != null) {
+			sb.append(" and `").append(ClassUtil.getColumnName(versionField)).append("` = ?");
+		}
 		return sb.toString();
 	}
 
 	public static String getDelRealSQL(final Class<? extends DataModel> clazz) {
+		Field statusField = logicalDeleteField(clazz);
+		if (statusField != null) {
+			// 逻辑删除：把删除转为状态更新（status = -100）
+			StringBuilder logical = new StringBuilder("update ").append(ClassUtil.getTableName(clazz)).append(" set `")
+					.append(ClassUtil.getColumnName(statusField)).append("` = -100 where ")
+					.append(ClassUtil.getColumnName(ClassUtil.getIdField(clazz))).append(" = ?");
+			return logical.toString();
+		}
 		StringBuilder sb = new StringBuilder("delete from").append(StrUtil.SPACE);
 		// 获取表名称
 		sb.append(ClassUtil.getTableName(clazz)).append(" where ");
@@ -144,6 +201,10 @@ public class MySQLUtil {
 		sb.append(ClassUtil.getColumnName(id)).append(" = ?");
 		if (status) {// 是否需要标识位 status
 			sb.append(" and status = 0");
+		}
+		Field statusField = logicalDeleteField(clazz);
+		if (statusField != null) {
+			sb.append(" and `").append(ClassUtil.getColumnName(statusField)).append("` <> -100");
 		}
 		return sb.toString();
 	}

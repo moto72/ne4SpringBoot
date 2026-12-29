@@ -4,8 +4,10 @@ import java.lang.annotation.*;
 
 /**
  * 乐观锁注解
- * <p>当前状态：仅为元数据注解，框架尚未实现乐观锁校验：UPDATE 语句不会附加版本条件、也不会自增版本号，
- * 并发更新防护需业务自行实现（计划在后续阶段落地）。</p>
+ * <p>实现语义：当 {@code ne4.orm.optimistic-lock-enabled=true} 时，{@code update}/{@code updateTemplate}
+ * 的 SET 中排除该字段普通赋值并改为 {@code 版本列 = 版本列 + 1}，WHERE 附加 {@code and 版本列 = ?}；
+ * 受影响行数不为 1 抛 {@code NEServiceException}，成功后对象版本号自增。开关默认 false，
+ * 关闭时生成的 SQL 与未实现前逐字节一致。</p>
  *
  * @author zhangwei 396033084@qq.com
  */

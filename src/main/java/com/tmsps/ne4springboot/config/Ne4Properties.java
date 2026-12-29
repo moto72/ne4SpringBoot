@@ -14,6 +14,8 @@ public class Ne4Properties {
 
 	private Orm orm = new Orm();
 	private Sql sql = new Sql();
+	private Security security = new Security();
+	private Web web = new Web();
 
 	public Orm getOrm() {
 		return orm;
@@ -31,12 +33,31 @@ public class Ne4Properties {
 		this.sql = sql;
 	}
 
+	public Security getSecurity() {
+		return security;
+	}
+
+	public void setSecurity(Security security) {
+		this.security = security;
+	}
+
+	public Web getWeb() {
+		return web;
+	}
+
+	public void setWeb(Web web) {
+		this.web = web;
+	}
+
 	public static class Orm {
 		private Boolean strictMapping = Boolean.TRUE;
 		private Boolean inheritedFields = Boolean.TRUE;
 		private Boolean strictArguments = Boolean.TRUE;
 		private Boolean safePaging = Boolean.FALSE;
 		private Integer maxPageSize = 1000;
+		private Boolean optimisticLockEnabled = Boolean.FALSE;
+		private Boolean logicalDeleteEnabled = Boolean.FALSE;
+		private Boolean uniquenessEnabled = Boolean.FALSE;
 
 		public Boolean getStrictMapping() {
 			return strictMapping;
@@ -76,6 +97,54 @@ public class Ne4Properties {
 
 		public void setMaxPageSize(Integer maxPageSize) {
 			this.maxPageSize = maxPageSize;
+		}
+
+		public Boolean getOptimisticLockEnabled() {
+			return optimisticLockEnabled;
+		}
+
+		public void setOptimisticLockEnabled(Boolean optimisticLockEnabled) {
+			this.optimisticLockEnabled = optimisticLockEnabled;
+		}
+
+		public Boolean getLogicalDeleteEnabled() {
+			return logicalDeleteEnabled;
+		}
+
+		public void setLogicalDeleteEnabled(Boolean logicalDeleteEnabled) {
+			this.logicalDeleteEnabled = logicalDeleteEnabled;
+		}
+
+		public Boolean getUniquenessEnabled() {
+			return uniquenessEnabled;
+		}
+
+		public void setUniquenessEnabled(Boolean uniquenessEnabled) {
+			this.uniquenessEnabled = uniquenessEnabled;
+		}
+	}
+
+	public static class Security {
+		private Boolean permissionsEnabled = Boolean.FALSE;
+
+		public Boolean getPermissionsEnabled() {
+			return permissionsEnabled;
+		}
+
+		public void setPermissionsEnabled(Boolean permissionsEnabled) {
+			this.permissionsEnabled = permissionsEnabled;
+		}
+	}
+
+	public static class Web {
+		private Boolean tokenCheckEnabled = Boolean.FALSE;
+
+		public Boolean getTokenCheckEnabled() {
+			return tokenCheckEnabled;
+		}
+
+		public void setTokenCheckEnabled(Boolean tokenCheckEnabled) {
+			this.tokenCheckEnabled = tokenCheckEnabled;
 		}
 	}
 

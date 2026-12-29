@@ -12,6 +12,13 @@
 - WP-2.4：新增开关 `ne4.orm.safe-paging`（默认 `false`）与 `ne4.orm.max-page-size`（默认 `1000`，仅安全分页开启时生效）。开启后：COUNT 使用 `SELECT COUNT(*) FROM (select ... ) ne4_count` 子查询包装并剥离顶层 `ORDER BY`（正确统计 `GROUP BY`）；`sqlExceptSelect` 含顶层 `LIMIT` 时抛 `IllegalArgumentException`；`pageSize` 超过上限（按上限拒绝）抛 `IllegalArgumentException`；`Page` 新增 `long total` 精确总行数（`totalRow` 按 int 范围饱和兼容）；`BaseMySQLService.countSql(String, String)` 为可覆写 COUNT 入口；关闭时生成的 SQL 与参数与旧行为逐字节一致。
 - WP-2.5：`IBaseService` 新增 `default int[] batchUpdate(List<? extends DataModel>)`（不破坏下游实现类），`BaseMySQLService` 覆写为基于 `JdbcTemplate.batchUpdate` 的批量更新（`@Transactional`，整批失败抛异常并回滚，不返回部分成功）；参数非法时抛 `IllegalArgumentException`。
 - WP-2.6：新增 `StorageService` 接口与默认实现 `LocalStorageService`（持有上传根路径与不可变后缀白名单）；`Ne4AutoConfiguration` 默认注册 `StorageService` Bean（可被业务自定义 Bean 覆盖）并在容器初始化完成后注册到 `UploadUtil`。`UploadUtil.getUploadPath`/`MatchType`/`isAllowedSuffix` 改为委托当前 `StorageService`；未启用自动配置或未注入 Bean 时使用内置默认实现，行为与历史一致；旧字段 `_MEDIA_*`、`BASEPATH` 仍保持内部不读取。
+- WP-2.7：五个元数据注解落地，开关默认全部关闭（关闭时行为与 SQL 与历史逐字节一致）：
+  - `@Permissions`：`ne4.security.permissions-enabled`（默认 `false`）；开启时由切面调用业务提供的 `PermissionResolver` Bean 校验 `name`/`follow`，缺失 Bean 时启动 fail-fast，无权限抛 `NEServiceException`。
+  - `@NeTokenCheck`：`ne4.web.token-check-enabled`（默认 `false`）；开启时由切面调用业务提供的 `TokenStore.tryAcquire(token, expireSeconds)`，重复提交抛 `NEServiceException`，缺失 Bean 时启动 fail-fast。
+  - `@NeVersion`：`ne4.orm.optimistic-lock-enabled`（默认 `false`）；开启时 `update`/`updateTemplate` 排除版本字段普通赋值并追加 `<版本列> = <版本列> + 1` 与 `and <版本列> = ?`，受影响行数不为 1 抛 `NEServiceException`，成功后自增对象版本号。
+  - `@NeStatus`：`ne4.orm.logical-delete-enabled`（默认 `false`）；开启时 `MySQLUtil.getSelectSQL`（`findById`）附加 `<状态列> <> -100` 过滤，`MySQLUtil.getDelRealSQL`（`deleteById`）转为 `<状态列> = -100` 更新；自定义 SQL 仍需业务自行过滤。
+  - `@Uniqueness`：`ne4.orm.uniqueness-enabled`（默认 `false`）；开启时 `save`/`saveTemplate`/`update`/`updateTemplate` 写入前按非空值查重（更新排除自身主键），命中抛 `NEServiceException`。
+  - 五个注解的 Javadoc 与《框架使用手册》已同步为实现语义 + 开关说明。
 
 ### 依赖安全
 

@@ -4,12 +4,17 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.SqlLogger;
+import com.tmsps.ne4springboot.security.PermissionResolver;
+import com.tmsps.ne4springboot.security.PermissionsAspect;
+import com.tmsps.ne4springboot.security.TokenCheckAspect;
+import com.tmsps.ne4springboot.security.TokenStore;
 import com.tmsps.ne4springboot.storage.LocalStorageService;
 import com.tmsps.ne4springboot.storage.StorageService;
 import com.tmsps.ne4springboot.util.UploadUtil;
@@ -47,5 +52,40 @@ public class Ne4AutoConfiguration {
 	@Bean
 	public SmartInitializingSingleton ne4StorageServiceRegistrar(ObjectProvider<StorageService> storageServices) {
 		return () -> storageServices.ifAvailable(UploadUtil::setStorageService);
+	}
+
+	/**
+	 * 开启 @Permissions 校验时注册权限切面（关闭时不注册，保持行为不变）。
+	 */
+	@Bean
+	@ConditionalOnProperty(prefix = "ne4.security", name = "permissions-enabled", havingValue = "true")
+	public PermissionsAspect permissionsAspect(ObjectProvider<PermissionResolver> resolverProvider) {
+		return new PermissionsAspect(resolverProvider);
+	}
+
+	/**
+	 * 开启 @NeTokenCheck 时注册防重复提交切面（关闭时不注册，保持行为不变）。
+	 */
+	@Bean
+	@ConditionalOnProperty(prefix = "ne4.web", name = "token-check-enabled", havingValue = "true")
+	public TokenCheckAspect tokenCheckAspect(ObjectProvider<TokenStore> tokenStoreProvider) {
+		return new TokenCheckAspect(tokenStoreProvider);
+	}
+
+	/**
+	 * 注解类开关开启时必须提供对应的 SPI Bean，否则启动失败（fail-fast），不静默放行。
+	 */
+	@Bean
+	public SmartInitializingSingleton ne4SecurityAnnotationCheck(ObjectProvider<PermissionResolver> resolvers,
+			ObjectProvider<TokenStore> tokenStores) {
+		return () -> {
+			if (OrmMappingSupport.isPermissionsEnabled() && resolvers.getIfAvailable() == null) {
+				throw new IllegalStateException(
+						"ne4.security.permissions-enabled=true 但未提供 PermissionResolver Bean");
+			}
+			if (OrmMappingSupport.isTokenCheckEnabled() && tokenStores.getIfAvailable() == null) {
+				throw new IllegalStateException("ne4.web.token-check-enabled=true 但未提供 TokenStore Bean");
+			}
+		};
 	}
 }

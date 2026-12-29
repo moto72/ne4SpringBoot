@@ -45,6 +45,21 @@ public final class OrmMappingSupport {
 	/** 安全分页单页最大记录数，默认 1000；仅 safe-paging=true 时生效。 */
 	public static final String MAX_PAGE_SIZE_PROPERTY = "ne4.orm.max-page-size";
 
+	/** @Permissions 权限校验开关，默认 false。 */
+	public static final String PERMISSIONS_ENABLED_PROPERTY = "ne4.security.permissions-enabled";
+
+	/** @NeTokenCheck 防重复提交开关，默认 false。 */
+	public static final String TOKEN_CHECK_ENABLED_PROPERTY = "ne4.web.token-check-enabled";
+
+	/** @NeVersion 乐观锁开关，默认 false。 */
+	public static final String OPTIMISTIC_LOCK_PROPERTY = "ne4.orm.optimistic-lock-enabled";
+
+	/** @NeStatus 逻辑删除开关，默认 false。 */
+	public static final String LOGICAL_DELETE_PROPERTY = "ne4.orm.logical-delete-enabled";
+
+	/** @Uniqueness 唯一性校验开关，默认 false。 */
+	public static final String UNIQUENESS_PROPERTY = "ne4.orm.uniqueness-enabled";
+
 	private static final int DEFAULT_MAX_PAGE_SIZE = 1000;
 
 	private static final org.springframework.core.convert.ConversionService CONVERSION_SERVICE = DefaultConversionService
@@ -55,6 +70,11 @@ public final class OrmMappingSupport {
 	private static volatile Boolean strictArgumentsOverride;
 	private static volatile Boolean safePagingOverride;
 	private static volatile Integer maxPageSizeOverride;
+	private static volatile Boolean permissionsEnabledOverride;
+	private static volatile Boolean tokenCheckEnabledOverride;
+	private static volatile Boolean optimisticLockOverride;
+	private static volatile Boolean logicalDeleteOverride;
+	private static volatile Boolean uniquenessOverride;
 
 	private OrmMappingSupport() {
 	}
@@ -151,6 +171,71 @@ public final class OrmMappingSupport {
 		maxPageSizeOverride = Integer.valueOf(maxPageSize);
 	}
 
+	/** 当前是否启用 @Permissions 权限校验（默认 false）。 */
+	public static boolean isPermissionsEnabled() {
+		Boolean override = permissionsEnabledOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(PERMISSIONS_ENABLED_PROPERTY, "NE4_SECURITY_PERMISSIONS_ENABLED", false);
+	}
+
+	/** 当前是否启用 @NeTokenCheck 防重复提交（默认 false）。 */
+	public static boolean isTokenCheckEnabled() {
+		Boolean override = tokenCheckEnabledOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(TOKEN_CHECK_ENABLED_PROPERTY, "NE4_WEB_TOKEN_CHECK_ENABLED", false);
+	}
+
+	/** 当前是否启用 @NeVersion 乐观锁（默认 false）。 */
+	public static boolean isOptimisticLockEnabled() {
+		Boolean override = optimisticLockOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(OPTIMISTIC_LOCK_PROPERTY, "NE4_ORM_OPTIMISTIC_LOCK_ENABLED", false);
+	}
+
+	/** 当前是否启用 @NeStatus 逻辑删除（默认 false）。 */
+	public static boolean isLogicalDeleteEnabled() {
+		Boolean override = logicalDeleteOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(LOGICAL_DELETE_PROPERTY, "NE4_ORM_LOGICAL_DELETE_ENABLED", false);
+	}
+
+	/** 当前是否启用 @Uniqueness 唯一性校验（默认 false）。 */
+	public static boolean isUniquenessEnabled() {
+		Boolean override = uniquenessOverride;
+		if (override != null) {
+			return override.booleanValue();
+		}
+		return readBoolean(UNIQUENESS_PROPERTY, "NE4_ORM_UNIQUENESS_ENABLED", false);
+	}
+
+	public static void setPermissionsEnabled(boolean enabled) {
+		permissionsEnabledOverride = Boolean.valueOf(enabled);
+	}
+
+	public static void setTokenCheckEnabled(boolean enabled) {
+		tokenCheckEnabledOverride = Boolean.valueOf(enabled);
+	}
+
+	public static void setOptimisticLockEnabled(boolean enabled) {
+		optimisticLockOverride = Boolean.valueOf(enabled);
+	}
+
+	public static void setLogicalDeleteEnabled(boolean enabled) {
+		logicalDeleteOverride = Boolean.valueOf(enabled);
+	}
+
+	public static void setUniquenessEnabled(boolean enabled) {
+		uniquenessOverride = Boolean.valueOf(enabled);
+	}
+
 	/**
 	 * 从 Spring {@link Environment} 读取 {@code ne4.orm.*} 开关；未配置的键清除静态覆盖，
 	 * 回退到系统属性/环境变量/默认值。
@@ -168,6 +253,11 @@ public final class OrmMappingSupport {
 		strictArgumentsOverride = parseBoolean(environment.getProperty(STRICT_ARGUMENTS_PROPERTY));
 		safePagingOverride = parseBoolean(environment.getProperty(SAFE_PAGING_PROPERTY));
 		maxPageSizeOverride = parseInteger(environment.getProperty(MAX_PAGE_SIZE_PROPERTY));
+		permissionsEnabledOverride = parseBoolean(environment.getProperty(PERMISSIONS_ENABLED_PROPERTY));
+		tokenCheckEnabledOverride = parseBoolean(environment.getProperty(TOKEN_CHECK_ENABLED_PROPERTY));
+		optimisticLockOverride = parseBoolean(environment.getProperty(OPTIMISTIC_LOCK_PROPERTY));
+		logicalDeleteOverride = parseBoolean(environment.getProperty(LOGICAL_DELETE_PROPERTY));
+		uniquenessOverride = parseBoolean(environment.getProperty(UNIQUENESS_PROPERTY));
 		// 继承开关可能变化：失效缓存；元数据键同时包含开关状态，即使走系统属性也会命中正确状态
 		EntityMetadataCache.clear();
 	}

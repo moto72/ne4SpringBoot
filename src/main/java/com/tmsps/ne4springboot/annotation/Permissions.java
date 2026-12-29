@@ -10,9 +10,11 @@ import java.lang.annotation.Target;
  *	@Description: 权限注解
  *	@author: zhangwei(Administrator).396033084@qq.com
  *	@date： 2022/09/02
- *	@Copyright: 行歌信息	
- *	<p>当前状态：仅为元数据注解，框架尚未实现方法级权限校验；使用本注解不会触发任何鉴权行为，
- *	业务需自行通过拦截器/切面读取注解执行权限控制（计划在后续阶段落地）。</p>
+ *	@Copyright: 行歌信息
+ *	<p>实现语义：当 {@code ne4.security.permissions-enabled=true} 时，由 {@code PermissionsAspect}
+ *	在方法执行前调用 {@code PermissionResolver} 校验 {@link #name()} 或 {@link #follow()} 权限，
+ *	无权限抛 {@code NEServiceException}；开启但未提供 {@code PermissionResolver} Bean 时启动失败（fail-fast）。
+ *	开关默认 false，关闭时不注册切面、行为与未实现前一致。</p>
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)

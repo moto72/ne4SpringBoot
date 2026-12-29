@@ -20,8 +20,12 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tmsps.ne4springboot.annotation.NeVersion;
+import com.tmsps.ne4springboot.annotation.Uniqueness;
 import com.tmsps.ne4springboot.exception.NEServiceException;
 import com.tmsps.ne4springboot.orm.ClassUtil;
+import com.tmsps.ne4springboot.orm.EntityMetadata;
+import com.tmsps.ne4springboot.orm.EntityMetadataCache;
 import com.tmsps.ne4springboot.orm.EntityRowMapper;
 import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.ORMUtil;
@@ -107,6 +111,8 @@ public class BaseMySQLService implements IBaseService {
 				ClassUtil.setClassVal(idField, model, idVal);
 			}
 		}
+		// @Uniqueness：开启唯一性校验时在写入前查重
+		checkUniqueness(model, false);
 		// 获取Bean中的属性值
 		final List<Object> vals = ClassUtil.getInsertableValues(model);
 		// 根据Bean生成插入语句
@@ -146,6 +152,8 @@ public class BaseMySQLService implements IBaseService {
 			}
 		}
 
+		// @Uniqueness：开启唯一性校验时在写入前查重
+		checkUniqueness(model, false);
 		// 复用 getInsertableFields 与 @Column(name)，遵守 insertable=false，仅写入非空字段
 		final List<Object> propertys = new ArrayList<Object>();
 		final List<Object> vals = new ArrayList<Object>();
@@ -354,15 +362,31 @@ public class BaseMySQLService implements IBaseService {
 			log.warn("更新对象主键为空，按旧行为继续执行（ne4.orm.strict-arguments=false）: {}",
 					obj.getClass().getName());
 		}
+		checkUniqueness(obj, true);
+		Field versionField = MySQLUtil.optimisticVersionField(obj.getClass());
+		Object versionVal = versionField == null ? null : requireVersionValue(obj, versionField);
 		String sql = MySQLUtil.getUpdateSQL(obj.getClass());
 		final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValWithoutPkAndUpdateable(obj);
 		List<Object> vals = new ArrayList<Object>();
 		clsky.entrySet().forEach(entry -> {
+			if (versionField != null && versionField.getName().equals(entry.getKey())) {
+				return;
+			}
 			vals.add(entry.getValue());
 		});
 		vals.add(pkVal);
+		if (versionField != null) {
+			vals.add(versionVal);
+		}
 		SqlLogger.debug("update", sql, vals.toArray());
-		return jdbcTemplate.update(sql, vals.toArray());
+		int rows = jdbcTemplate.update(sql, vals.toArray());
+		if (versionField != null) {
+			if (rows != 1) {
+				throw new NEServiceException("乐观锁更新失败：受影响行数为 " + rows);
+			}
+			ClassUtil.trySetClassVal(versionField, obj, nextVersion(versionVal));
+		}
+		return rows;
 	}
 
 	@Override
@@ -378,13 +402,98 @@ public class BaseMySQLService implements IBaseService {
 			log.warn("更新对象主键为空，按旧行为继续执行（ne4.orm.strict-arguments=false）: {}",
 					obj.getClass().getName());
 		}
+		checkUniqueness(obj, true);
+		Field versionField = MySQLUtil.optimisticVersionField(obj.getClass());
+		Object versionVal = versionField == null ? null : requireVersionValue(obj, versionField);
 		String sql = MySQLUtil.getChangeUpdateSQL(obj);
 		final LinkedHashMap<Object, Object> clsky = ClassUtil.getClassKeyValNotNullWithoutPkAndUpdateable(obj);
 		List<Object> vals = new ArrayList<Object>();
-		clsky.forEach((key, value) -> vals.add(value));
+		clsky.forEach((key, value) -> {
+			if (versionField != null && versionField.getName().equals(key)) {
+				return;
+			}
+			vals.add(value);
+		});
 		vals.add(pkVal);
+		if (versionField != null) {
+			vals.add(versionVal);
+		}
 		SqlLogger.debug("updateTemplate", sql, vals.toArray());
-		return jdbcTemplate.update(sql, vals.toArray());
+		int rows = jdbcTemplate.update(sql, vals.toArray());
+		if (versionField != null) {
+			if (rows != 1) {
+				throw new NEServiceException("乐观锁更新失败：受影响行数为 " + rows);
+			}
+			ClassUtil.trySetClassVal(versionField, obj, nextVersion(versionVal));
+		}
+		return rows;
+	}
+
+	private static Object requireVersionValue(DataModel obj, Field versionField) {
+		Object value = ClassUtil.getClassVal(versionField, obj);
+		if (ChkUtil.isNull(value)) {
+			throw new IllegalArgumentException("乐观锁版本字段不能为空: " + obj.getClass().getName());
+		}
+		return value;
+	}
+
+	private static Object nextVersion(Object current) {
+		if (current instanceof Long value) {
+			return value + 1L;
+		}
+		if (current instanceof Integer value) {
+			return value + 1;
+		}
+		if (current instanceof Short value) {
+			return (short) (value + 1);
+		}
+		if (current instanceof Byte value) {
+			return (byte) (value + 1);
+		}
+		if (current instanceof java.math.BigInteger value) {
+			return value.add(java.math.BigInteger.ONE);
+		}
+		if (current instanceof java.math.BigDecimal value) {
+			return value.add(java.math.BigDecimal.ONE);
+		}
+		throw new IllegalArgumentException("乐观锁版本字段类型不支持: " + current.getClass().getName());
+	}
+
+	/**
+	 * {@code @Uniqueness}：开关开启时在写入前按非空唯一字段查重；命中抛 {@link NEServiceException}，不泄露字段值。
+	 */
+	private void checkUniqueness(DataModel model, boolean forUpdate) {
+		if (!OrmMappingSupport.isUniquenessEnabled()) {
+			return;
+		}
+		EntityMetadata metadata = EntityMetadataCache.get(model.getClass());
+		List<Field> uniqueFields = metadata.getFieldsWithAnnotation(Uniqueness.class);
+		if (uniqueFields.isEmpty()) {
+			return;
+		}
+		String tableName = ClassUtil.getTableName(model.getClass());
+		Field idField = ClassUtil.getIdField(model.getClass());
+		String pkColumn = idField == null ? null : ClassUtil.getColumnName(idField);
+		Object pkVal = forUpdate && idField != null ? ClassUtil.getClassVal(idField, model) : null;
+		for (Field field : uniqueFields) {
+			Object value = ClassUtil.getClassVal(field, model);
+			if (value == null) {
+				continue;
+			}
+			String column = ClassUtil.getColumnName(field);
+			StringBuilder sql = new StringBuilder("select count(*) from ").append(tableName)
+					.append(" where `").append(column).append("` = ?");
+			Long count;
+			if (forUpdate && pkVal != null) {
+				sql.append(" and `").append(pkColumn).append("` <> ?");
+				count = jdbcTemplate.queryForObject(sql.toString(), Long.class, value, pkVal);
+			} else {
+				count = jdbcTemplate.queryForObject(sql.toString(), Long.class, value);
+			}
+			if (count != null && count > 0) {
+				throw new NEServiceException("唯一性校验失败: " + column);
+			}
+		}
 	}
 
 	/**
