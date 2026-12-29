@@ -23,6 +23,8 @@
 - `NeParamTools.handleSql` 定位 `AND`/`WHERE` 关键字与占位符时跳过引号与注释区段（`--`、`#`、块注释），修复字符串字面量或注释含关键字时条件被截断的问题。
 - 移除空值条件后的空白归一化不再折叠行注释后的换行，避免后续 `WHERE` 被并入注释导致过滤条件整体失效。
 - 链式 `ParameterBean` 中访问 `getParametes()`，或检测到旧 `NeParamList` 参数非空时抛 `IllegalStateException`，防止写入被静默忽略。
+- 复杂条件保护（N1）：`handleSql` 支持范围限定为「`WHERE` + `AND` 串联的扁平条件」的 SELECT 查询，不支持 OR、括号组、子查询条件，也不用于 UPDATE/DELETE；待移除片段含 OR、条件后连接 OR、片段括号不配平，或移除后 `WHERE` 无剩余条件时抛 `IllegalStateException` 且不做任何删除，异常信息提示“复杂条件请迁移至 ParameterBean.whereIf/andIf”。
+- 链式守卫加固（N3）：`ParameterBean` 的 `parametes`/`select`/`from` 关闭 Lombok setter；旧参数容器检测改为按 `NeParamList.getParamList().size()` 判断，仅含 null 参数的容器同样拦截。
 - 补充“参数数量多于占位符时安全中断”的回归用例（Q3）。
 
 ### 行为修正（WP-3 日志脱敏与写操作语义）

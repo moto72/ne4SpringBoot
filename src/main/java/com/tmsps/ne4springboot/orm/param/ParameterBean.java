@@ -29,10 +29,13 @@ public class ParameterBean {
 	public static final int MAX_LIMIT = 1_000;
 
 	//SQL查询中涉及到的参数
+	@Setter(AccessLevel.NONE)
 	private NeParamList parametes = new NeParamList();
 	//SQL语句中的select语句，从起始到from语句之前这一段
+	@Setter(AccessLevel.NONE)
 	private StringBuffer select = new StringBuffer();
 	//SQL语句中from语句之后的部分。
+	@Setter(AccessLevel.NONE)
 	private StringBuffer from = new StringBuffer();
 
 	@Getter(AccessLevel.NONE)
@@ -455,7 +458,7 @@ public class ParameterBean {
 	 * 链式模式下若旧 NeParamList 容器中存在参数，说明有写入会被静默忽略，直接抛异常提示迁移。
 	 */
 	private void requireNoLegacyParameters(String method) {
-		if (parametes != null && parametes.getParamValues().length > 0) {
+		if (parametes != null && !parametes.getParamList().isEmpty()) {
 			throw new IllegalStateException(method + " 检测到链式查询中写入了 NeParamList 参数容器，这些参数不会生效；"
 					+ "请改用 where(...)/and(...)/whereIf(...)/andIf(...) 绑定参数");
 		}

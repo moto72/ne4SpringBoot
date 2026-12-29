@@ -81,7 +81,7 @@ class DynamicConditionTest {
                 NeParamTools.handleSql("select * from t where a = ? and b = ? and c = ?", all));
 
         NeParamList single = NeParamList.makeParams().add((Object) null);
-        assertEquals("select * from t", NeParamTools.handleSql("select * from t where a = ?", single));
+        assertComplexRejected("select * from t where a = ?", single);
     }
 
     @Test
@@ -144,12 +144,10 @@ class DynamicConditionTest {
     @Test
     void handleSqlSkipsKeywordsInsideQuotesAndComments() {
         NeParamList only = NeParamList.makeParams().add((Object) null);
-        assertEquals("select * from t",
-                NeParamTools.handleSql("select * from t where name = 'x and y' or c = ?", only));
+        assertComplexRejected("select * from t where name = 'x and y' or c = ?", only);
 
         NeParamList where = NeParamList.makeParams().add((Object) null);
-        assertEquals("select * from t",
-                NeParamTools.handleSql("select * from t where name = 'x where y' or c = ?", where));
+        assertComplexRejected("select * from t where name = 'x where y' or c = ?", where);
 
         NeParamList comment = NeParamList.makeParams().add((Object) null).add("B");
         assertEquals("select * from t where b = ?",
@@ -161,6 +159,28 @@ class DynamicConditionTest {
     }
 
     @Test
+    void handleSqlRejectsOrGroupsAndEmptyWhere() {
+        NeParamList orCase = NeParamList.makeParams().add((Object) null).add("B");
+        assertComplexRejected("select * from t where a = ? or b = ?", orCase);
+
+        NeParamList parenOr = NeParamList.makeParams().add("A").add((Object) null);
+        assertComplexRejected("select * from t where a = ? and (b = ? or c = 1)", parenOr);
+
+        NeParamList literalOr = NeParamList.makeParams().add((Object) null);
+        assertComplexRejected("select * from t where name = 'x and y' or c = ?", literalOr);
+
+        NeParamList onlyCondition = NeParamList.makeParams().add((Object) null);
+        assertComplexRejected("select * from t where a = ?", onlyCondition);
+    }
+
+    private static void assertComplexRejected(String sql, NeParamList params) {
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> NeParamTools.handleSql(sql, params));
+        assertTrue(error.getMessage().contains("ParameterBean.whereIf"), error.getMessage());
+        assertTrue(error.getMessage().contains("andIf"), error.getMessage());
+    }
+
+    @Test
     void handleSqlStopsSafelyWhenParametersOutnumberPlaceholders() {
         NeParamList params = NeParamList.makeParams().add("A").add("B").add("C");
         assertEquals("select * from t where a = ? and b = ?",
@@ -168,12 +188,23 @@ class DynamicConditionTest {
     }
 
     @Test
-    void chainModeRejectsLegacyParameterContainerWrites() {
+    void chainModeRejectsLegacyParameterContainerWrites() throws Exception {
         ParameterBean chained = ParameterBean.select("id").from("sample");
         IllegalStateException error = assertThrows(IllegalStateException.class, chained::getParametes);
         assertTrue(error.getMessage().contains("where"));
 
-        chained.setParametes(NeParamList.makeParams().add("x"));
+        // Lombok 生成的 setter 必须关闭，防止绕过守卫；仅保留 getter 与内部方法访问
+        assertThrows(NoSuchMethodException.class,
+                () -> ParameterBean.class.getMethod("setParametes", NeParamList.class));
+        assertThrows(NoSuchMethodException.class,
+                () -> ParameterBean.class.getMethod("setSelect", StringBuffer.class));
+        assertThrows(NoSuchMethodException.class,
+                () -> ParameterBean.class.getMethod("setFrom", StringBuffer.class));
+
+        // 通过反射模拟历史代码把仅含 null 参数的旧容器写入链式实例，参数容器非空必须被检测到
+        java.lang.reflect.Field parametes = ParameterBean.class.getDeclaredField("parametes");
+        parametes.setAccessible(true);
+        parametes.set(chained, NeParamList.makeParams().add((Object) null));
         assertThrows(IllegalStateException.class, chained::getParameterValues);
         assertThrows(IllegalStateException.class, chained::getParameters);
     }

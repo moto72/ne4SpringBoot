@@ -23,6 +23,12 @@ public class NeParamTools {
 	/**
 	 * 处理sql语言：忽略关键字（WHERE/AND）大小写与任意空白分隔；关键字与占位符定位均跳过引号/注释区段，
 	 * 移除空值条件后只在被移除位置做局部空白归一化，不折叠注释内的换行。
+	 * <p>
+	 * 支持范围：仅限「{@code WHERE} + {@code AND} 串联的扁平条件」的 SELECT 查询；不支持 OR、括号组、
+	 * 子查询条件，也不支持 UPDATE/DELETE（移除条件可能导致全表操作）。
+	 * 遇到片段含 OR、括号不配平，或移除后 WHERE 无剩余条件时抛 {@link IllegalStateException}，
+	 * 不做任何删除，复杂条件请迁移至 {@link ParameterBean#whereIf(boolean, String, Object...)} 与
+	 * {@link ParameterBean#andIf(boolean, String, Object...)}。
 	 *
 	 * @deprecated 迁移至 {@link ParameterBean#whereIf(boolean, String, Object...)} 与
 	 *             {@link ParameterBean#andIf(boolean, String, Object...)}。
@@ -60,21 +66,27 @@ public class NeParamTools {
 				throw new IllegalArgumentException("无法定位条件起始关键字（需要 WHERE 或 AND），参数序号=" + (index + 1));
 			}
 
+			// 复杂条件保护：片段含 OR、括号不配平、条件后连接 OR 时一律拒绝删除
 			String conditionL = sb.substring(indexOfL, indexOf);
-			int l = containStr(conditionL, '(');
-			int r = containStr(conditionL, ')');
-
-			int indexOfR = indexOf + 1;
-			for (; r < l; r++) {
-				int closing = sb.indexOf(")", indexOfR);
-				if (closing < 0) {
-					break;
-				}
-				indexOfR = closing + 1;
+			boolean[] conditionMask = buildCodeMask(conditionL);
+			if (containsKeyword(conditionL, conditionMask, "or")) {
+				throw complexCondition("待移除条件片段包含 OR");
+			}
+			int l = countCodeChar(conditionL, conditionMask, '(');
+			int r = countCodeChar(conditionL, conditionMask, ')');
+			if (l != r) {
+				throw complexCondition("待移除条件片段括号不配平");
+			}
+			int afterPos = indexOf + 1;
+			while (afterPos < sb.length() && Character.isWhitespace(sb.charAt(afterPos))) {
+				afterPos++;
+			}
+			if (startsWithKeyword(sb, afterPos, "or")) {
+				throw complexCondition("待移除条件后连接的是 OR");
 			}
 
 			sb.insert(indexOfL, "[");
-			sb.insert(indexOfR + 1, "]");
+			sb.insert(indexOf + 2, "]");
 			removedAny = true;
 			indexOf += 3;
 		}
@@ -85,10 +97,57 @@ public class NeParamTools {
 			made = made.replaceAll("(?i)\\s*\\[[^\\]]*\\]\\s+and(?=\\s|$)", "");
 			made = made.replaceAll("(?i)\\s+and\\s+\\[[^\\]]*\\]", "");
 			made = made.replaceAll("(?i)\\s+where\\s+\\[[^\\]]*\\]", "");
+			// 移除后 WHERE 无剩余条件：拒绝把 WHERE 整条删掉
+			if (!containsKeyword(made, buildCodeMask(made), "where")) {
+				throw complexCondition("移除空值条件后 WHERE 无剩余条件");
+			}
 			// 只做局部空白归一化，跳过引号与注释区段（保留行注释换行）
 			made = normalizeWhitespaceOutsideQuotes(made);
 		}
 		return made.replace("@#", "[").replace("#@", "]");
+	}
+
+	private static IllegalStateException complexCondition(String reason) {
+		return new IllegalStateException("handleSql 仅支持 WHERE + AND 扁平条件：" + reason
+				+ "，复杂条件请迁移至 ParameterBean.whereIf/andIf");
+	}
+
+	private static boolean containsKeyword(CharSequence sql, boolean[] codeMask, String keyword) {
+		int len = sql.length();
+		int klen = keyword.length();
+		for (int i = 0; i + klen <= len; i++) {
+			if (!isCodeRegion(codeMask, i, klen) || !matchesKeyword(sql, i, keyword)) {
+				continue;
+			}
+			boolean leftOk = i == 0 || !isWordChar(sql.charAt(i - 1));
+			boolean rightOk = i + klen == len || !isWordChar(sql.charAt(i + klen));
+			if (leftOk && rightOk) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean startsWithKeyword(CharSequence sql, int start, String keyword) {
+		int klen = keyword.length();
+		if (start + klen > sql.length() || !matchesKeyword(sql, start, keyword)) {
+			return false;
+		}
+		return start + klen == sql.length() || !isWordChar(sql.charAt(start + klen));
+	}
+
+	private static boolean isWordChar(char c) {
+		return Character.isLetterOrDigit(c) || c == '_';
+	}
+
+	private static int countCodeChar(CharSequence sql, boolean[] codeMask, char target) {
+		int count = 0;
+		for (int i = 0; i < sql.length(); i++) {
+			if (codeMask[i] && sql.charAt(i) == target) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	public static int containStr(String str, char ch) {
