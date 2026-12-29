@@ -129,11 +129,20 @@ public class BaseMySQLService implements IBaseService {
 			}
 		}
 
-		LinkedHashMap<Object, Object> modelKeyVal = ClassUtil.getClassKeyValNotNull(model);
-		// 获取属性名称
-		final List<Object> propertys = ClassUtil.getKeyList(modelKeyVal);
-		// 获取属性值
-		final List<Object> vals = ClassUtil.getValList(modelKeyVal);
+		// 复用 getInsertableFields 与 @Column(name)，遵守 insertable=false，仅写入非空字段
+		final List<Object> propertys = new ArrayList<Object>();
+		final List<Object> vals = new ArrayList<Object>();
+		for (Field field : ClassUtil.getInsertableFields(model.getClass())) {
+			Object value = ClassUtil.getClassVal(field, model);
+			if (value == null) {
+				continue;
+			}
+			propertys.add(ClassUtil.getColumnName(field));
+			vals.add(value);
+		}
+		if (propertys.isEmpty()) {
+			throw new IllegalArgumentException("没有可插入的非空字段: " + ClassUtil.getTableName(model.getClass()));
+		}
 		// 根据Bean生成插入语句
 		String sql = MySQLUtil.getTemplateInsSQL(ClassUtil.getTableName(model.getClass()), propertys);
 		log.debug("SQL-:{}, {}", sql, vals.toArray());

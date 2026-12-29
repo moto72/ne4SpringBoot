@@ -8,6 +8,7 @@ import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.tmsps.ne4springboot.annotation.NotMap;
 import com.tmsps.ne4springboot.orm.ClassUtil;
+import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 
 /**
  * 
@@ -42,14 +43,13 @@ public class DataModel implements Serializable {
 	 */
 	@JSONField(serialize = false)
 	public Object getFieldValByName(String fieldName) {
-		try {
-			Field field = this.getClass().getDeclaredField(fieldName);
-			Object fieldVal = ClassUtil.getClassVal(field, this);
-			return fieldVal;
-		} catch (NoSuchFieldException | SecurityException e) {
-			e.printStackTrace();
+		Field field = ClassUtil.getFieldByName(this.getClass(), fieldName);
+		if (field == null) {
+			OrmMappingSupport.handleFailure("读取字段", this.getClass().getName() + "." + fieldName,
+					new IllegalArgumentException("字段不存在或不可访问"));
 			return null;
 		}
+		return ClassUtil.getClassVal(field, this);
 	}
 	
 	/**
@@ -59,14 +59,14 @@ public class DataModel implements Serializable {
 	 */
 	@JSONField(serialize = false)
 	public boolean setValtoField(String fieldName, Object fieldValue) {
-		try {
-			Field field = this.getClass().getDeclaredField(fieldName);
-			ClassUtil.setClassVal(field, this, fieldValue);
-			return true;
-		} catch (NoSuchFieldException | SecurityException e) {
-			e.printStackTrace();
+		Field field = ClassUtil.getFieldByName(this.getClass(), fieldName);
+		if (field == null) {
+			OrmMappingSupport.handleFailure("写入字段", this.getClass().getName() + "." + fieldName,
+					new IllegalArgumentException("字段不存在或不可访问"));
 			return false;
 		}
+		ClassUtil.setClassVal(field, this, fieldValue);
+		return true;
 	}
 	
 	public String toJsonString() {

@@ -2,6 +2,18 @@
 
 本文记录 Ne4SpringBoot 各版本的重要变更。版本发布前应把 `Unreleased` 内容归入正式版本号。
 
+## Unreleased
+
+### 行为修正（WP-1 映射层止血）
+
+- 新增 `NeMappingException`（继承 `NEServiceException`）；`src/main` 不再使用 `printStackTrace`，反射与映射失败在严格模式下抛出异常。
+- `ClassUtil.getClassFields` 过滤 `static`、`transient`、合成字段，并沿继承链收集父类字段（父类字段优先）。
+- 无 `@PK` 时仅在 `id`、`<表名>_id` 中推断主键，推断不到抛 `NeMappingException`。
+- 结果集与 Map 读映射支持 `@Column(name)`，匹配忽略大小写及下划线/驼峰差异；赋值前按字段类型转换。
+- `BaseMySQLService.saveTemplate` 复用 `getInsertableFields` 与 `@Column(name)`，遵守 `insertable=false`。
+- SQL 生成器遇到空字段列表或“仅主键可更新”时抛 `IllegalArgumentException`。
+- 新增开关 `ne4.orm.strict-mapping`：默认 `true`（严格，抛 `NeMappingException`）；设为 `false` 时映射失败输出 WARN 并跳过该字段。
+
 ## 4.2.0.1 - 2026-12-29
 
 ### 基线升级

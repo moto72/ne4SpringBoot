@@ -3,6 +3,7 @@ package com.tmsps.ne4springboot.orm;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,9 @@ public class MySQLUtil {
 		sb.append(ClassUtil.getTableName(clazz)).append("(");
 		// 获取class中需要映射的属性名
 		List<String> names = ClassUtil.getInsertablePropertyNames(clazz);
+		if (names.isEmpty()) {
+			throw new IllegalArgumentException("没有可插入字段: " + ClassUtil.getTableName(clazz));
+		}
 		for (i = 0; i < names.size() - 1; i++) {
 			// 生成映射的insert 语句
 			sb.append('`').append(names.get(i)).append("`,");
@@ -41,6 +45,9 @@ public class MySQLUtil {
 	}
 	
 	public static String getTemplateInsSQL(final String tableName,final List<Object> propertys) {
+		if (propertys == null || propertys.isEmpty()) {
+			throw new IllegalArgumentException("插入字段列表不能为空: " + tableName);
+		}
 		StringBuilder sb = new StringBuilder("insert into ").append(tableName).append("(");
 		
 		// 需要映射的属性名
@@ -58,20 +65,25 @@ public class MySQLUtil {
 	}
 
 	public static String getUpdateSQL(final Class<? extends DataModel> clazz) {
+		List<String> columns = new ArrayList<String>();
+		for (Field field : ClassUtil.getClassFields(clazz)) {
+			if (field.isAnnotationPresent((Class<? extends Annotation>) PK.class)
+					|| field.isAnnotationPresent(UpdateIgnore.class)) {
+				continue;
+			}
+			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
+				continue;
+			}
+			columns.add(ClassUtil.getColumnName(field));
+		}
+		if (columns.isEmpty()) {
+			throw new IllegalArgumentException("没有可更新字段（仅主键或字段均不可更新）: " + ClassUtil.getTableName(clazz));
+		}
 		StringBuilder sb = new StringBuilder("update").append(StrUtil.SPACE);
 		// 获取表名称
 		sb.append(ClassUtil.getTableName(clazz)).append(StrUtil.SPACE).append("set").append(StrUtil.SPACE);
-		// 获取字段名称
-		List<Field> names = ClassUtil.getClassFields(clazz);
-		for (Field name : names) {
-			if (name.isAnnotationPresent((Class<? extends Annotation>) PK.class)
-					|| name.isAnnotationPresent(UpdateIgnore.class)) {
-				continue;
-			}
-			if (name.isAnnotationPresent(Column.class) && !name.getAnnotation(Column.class).updateable()) {
-				continue;
-			}
-			sb.append('`').append(ClassUtil.getColumnName(name)).append("`= ?,");
+		for (String column : columns) {
+			sb.append('`').append(column).append("`= ?,");
 		}
 		// 去掉 最后的逗号
 		sb.deleteCharAt(sb.length() - 1);
@@ -170,18 +182,8 @@ public class MySQLUtil {
 	}
 
 	public static <T extends DataModel> T fillPojoByResultSet(ResultSet rs, final Class<T> clazz) {
-		try {
-			T obj = (T) clazz.getDeclaredConstructor().newInstance();
-			List<Field> fs = ClassUtil.getClassFields(clazz);
-			for (Field field : fs) {
-				Object val = rs.getObject(field.getName());
-				ClassUtil.setClassVal(field, obj, val);
-			}
-			return obj;
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
-		return null;
+		// 先按列标签收集结果集，再复用 ORMUtil 的 @Column 与类型转换映射
+		return ORMUtil.fillMapToBean(clazz, ORMUtil.convertResultSetToMap(rs));
 	}
 	
 	public static String getPageSQL(String select, String sqlExceptSelect) {
@@ -246,6 +248,9 @@ public class MySQLUtil {
 	 *	@date： 2023/05/20
 	 */
 	public static String generateNamedParameterInsertSQL(String tableName, List<String> propertys) {
+		if (propertys == null || propertys.isEmpty()) {
+			throw new IllegalArgumentException("插入字段列表不能为空: " + tableName);
+		}
 		// 开始生成insert语句
 		StringBuilder sb = new StringBuilder("insert into").append(StrUtil.SPACE);
 		sb.append(tableName);
@@ -269,6 +274,9 @@ public class MySQLUtil {
 	 *	@date： 2023/05/20
 	 */
 	public static String generateNamedParameterUpdateSQL(String tableName, String pkName, List<String> propertys) {
+		if (propertys == null || propertys.isEmpty()) {
+			throw new IllegalArgumentException("更新字段列表不能为空: " + tableName);
+		}
 		// 开始生成update语句
 		StringBuilder sb = new StringBuilder("update").append(StrUtil.SPACE);
 		sb.append(tableName);
@@ -289,6 +297,9 @@ public class MySQLUtil {
 	 */
 	public static String generateSelectSQLPrefix(final Class<? extends DataModel> clazz, String alias) {
 		List<String> propertys = ClassUtil.getPropertyName(clazz);
+		if (propertys.isEmpty()) {
+			throw new IllegalArgumentException("没有可查询字段: " + ClassUtil.getTableName(clazz));
+		}
 		StringBuilder sb = new StringBuilder("select").append(StrUtil.SPACE);
 		propertys.forEach(property -> {
 			if (StrUtil.isNotBlank(alias)) {

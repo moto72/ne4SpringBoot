@@ -168,18 +168,8 @@ public class SqlServerUtil {
 	}
 
 	public static <T extends DataModel> T fillPojoByResultSet(ResultSet rs, final Class<T> clazz) {
-		try {
-			T obj = (T) clazz.getDeclaredConstructor().newInstance();
-			List<Field> fs = ClassUtil.getClassFields(clazz);
-			for (Field field : fs) {
-				Object val = rs.getObject(field.getName());
-				ClassUtil.setClassVal(field, obj, val);
-			}
-			return obj;
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
-		return null;
+		// 与 MySQL 版统一：按列标签 + @Column(name) 映射并做类型转换
+		return MySQLUtil.fillPojoByResultSet(rs, clazz);
 	}
 	
 	public static String getPageSQL(int pageSize,String selectContent,String fromContent,String orderByContent) {

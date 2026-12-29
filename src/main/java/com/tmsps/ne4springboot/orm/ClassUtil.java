@@ -2,7 +2,9 @@ package com.tmsps.ne4springboot.orm;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +17,7 @@ import com.tmsps.ne4springboot.annotation.NotMap;
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.annotation.Table;
 import com.tmsps.ne4springboot.annotation.UpdateIgnore;
+import com.tmsps.ne4springboot.exception.NeMappingException;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 
 import cn.hutool.core.util.ObjectUtil;
@@ -154,17 +157,44 @@ public class ClassUtil {
 		return list;
 	}
 
+	/**
+	 * 返回参与映射的字段：沿继承链自父类到子类收集，过滤 static、transient、synthetic 与 @NotMap 字段。
+	 * 子类同名（遮蔽）字段覆盖父类字段并保留父类字段的声明位置。
+	 */
 	public static List<Field> getClassFields(Class<?> clazz) {
-		List<Field> clazzField = new ArrayList<Field>();
-		Field[] fields = clazz.getDeclaredFields();
-		for (Field field : fields) {
-			// 剔除不参与映射字段@NotMap、合成字段synthetic
-			if (field.isAnnotationPresent(NotMap.class) || field.isSynthetic()) {
-				continue;
+		List<Class<?>> hierarchy = new ArrayList<Class<?>>();
+		for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
+			hierarchy.add(current);
+		}
+		Collections.reverse(hierarchy);
+		LinkedHashMap<String, Field> fieldsByName = new LinkedHashMap<String, Field>();
+		for (Class<?> current : hierarchy) {
+			for (Field field : current.getDeclaredFields()) {
+				int modifiers = field.getModifiers();
+				if (field.isSynthetic() || Modifier.isStatic(modifiers) || Modifier.isTransient(modifiers)) {
+					continue;
+				}
+				if (field.isAnnotationPresent(NotMap.class)) {
+					continue;
+				}
+				fieldsByName.put(field.getName(), field);
 			}
-			clazzField.add(field);
-		} // #for
-		return clazzField;
+		}
+		return new ArrayList<Field>(fieldsByName.values());
+	}
+
+	/**
+	 * 按名称查找字段（含父类继承字段），不存在时返回 null。
+	 */
+	public static Field getFieldByName(Class<?> clazz, String fieldName) {
+		for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
+			try {
+				return current.getDeclaredField(fieldName);
+			} catch (NoSuchFieldException e) {
+				// 继续向父类查找
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -186,7 +216,7 @@ public class ClassUtil {
 				Object value = field.get(obj);
 				list.add(value);
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -208,7 +238,7 @@ public class ClassUtil {
 				Object value = field.get(obj);
 				list.add(value);
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -234,7 +264,7 @@ public class ClassUtil {
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -257,7 +287,7 @@ public class ClassUtil {
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -287,7 +317,7 @@ public class ClassUtil {
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -317,7 +347,7 @@ public class ClassUtil {
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -365,7 +395,7 @@ public class ClassUtil {
 					classMap.put(field.getName(), field.get(obj));
 				}
 			} catch (Exception e) {
-				e.printStackTrace();
+				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			} finally {
 				field.setAccessible(acc);
 			}
@@ -384,27 +414,43 @@ public class ClassUtil {
 		return new ArrayList<Object>(map.values());
 	}
 
-	//find Pk from Class if not have @pk return 1st
+	/**
+	 * 获取主键字段：优先 {@code @PK}；无 {@code @PK} 时仅在 {@code id} 或 {@code <表名>_id}
+	 * 候选中推断；推断不到时严格模式抛出 {@link NeMappingException}，宽松模式输出 WARN 并退回第一个映射字段。
+	 */
 	public static Field getIdField(Class<?> clazz) {
-		Field id = null;
-		Field[] fields = clazz.getDeclaredFields();
+		List<Field> fields = getClassFields(clazz);
+		if (fields.isEmpty()) {
+			throw new NeMappingException("实体没有任何可映射字段: " + clazz.getName());
+		}
 		for (Field field : fields) {
 			if (field.isAnnotationPresent((Class<? extends Annotation>) PK.class)) {
-				id = field;
-				break;
+				return field;
 			}
-		} // #for
-
-		if (id == null) {// 如果没有PK映射，则返回第一个字段为主键,该字段不能为NotMap注解
-			for (Field field : fields) {
-				if (!field.isAnnotationPresent(NotMap.class)) {
-					id = field;
-					break;
-				}
-			} // #for
 		}
-		return id;
+		String tableId = resolveTableName(clazz) + "_id";
+		for (Field field : fields) {
+			String fieldName = field.getName();
+			String columnName = getColumnName(field);
+			if ("id".equalsIgnoreCase(fieldName) || tableId.equalsIgnoreCase(fieldName)
+					|| "id".equalsIgnoreCase(columnName) || tableId.equalsIgnoreCase(columnName)) {
+				return field;
+			}
+		}
+		OrmMappingSupport.handleFailure("主键推断", clazz.getName() + "（候选字段: id、" + tableId + "）",
+				new IllegalArgumentException("未找到 @PK 标注且无法从 id 或 " + tableId + " 推断主键"));
+		// 宽松模式兼容旧行为：退回第一个映射字段
+		return fields.get(0);
 	}// #getIdField
+
+	private static String resolveTableName(Class<?> clazz) {
+		if (DataModel.class.isAssignableFrom(clazz)) {
+			@SuppressWarnings("unchecked")
+			Class<? extends DataModel> modelClass = (Class<? extends DataModel>) clazz;
+			return getTableName(modelClass);
+		}
+		return clazz.getSimpleName();
+	}
 
 	public static Object getClassVal(Field field, Object obj) {
 		boolean acc = field.canAccess(obj);
@@ -412,22 +458,42 @@ public class ClassUtil {
 		try {
 			return field.get(obj);
 		} catch (Exception e) {
-			e.printStackTrace();
+			OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			return null;
 		} finally {
 			field.setAccessible(acc);
 		}
 	}
 
+	/**
+	 * 给字段赋值：赋值前按字段类型转换；转换或赋值失败时严格模式抛出 {@link NeMappingException}，
+	 * 宽松模式输出 WARN 并跳过该字段。
+	 */
 	public static void setClassVal(Field field, Object obj, Object val) {
+		Object converted;
+		try {
+			converted = OrmMappingSupport.convert(val, field.getType());
+		} catch (RuntimeException e) {
+			OrmMappingSupport.handleFailure("字段赋值", field, val, e);
+			return;
+		}
+		if (converted == null && field.getType().isPrimitive()) {
+			OrmMappingSupport.handleFailure("字段赋值", field, val,
+					new IllegalArgumentException("null 不能赋给基本类型"));
+			return;
+		}
 		boolean acc = field.canAccess(obj);
 		field.setAccessible(true);
 		try {
-			field.set(obj, val);
+			field.set(obj, converted);
 		} catch (Exception e) {
-			e.printStackTrace();
+			OrmMappingSupport.handleFailure("字段赋值", field, val, asRuntime(e));
 		} finally {
 			field.setAccessible(acc);
 		}
+	}
+
+	private static RuntimeException asRuntime(Exception e) {
+		return e instanceof RuntimeException runtime ? runtime : new IllegalStateException(e);
 	}
 }
