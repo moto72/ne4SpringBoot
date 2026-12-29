@@ -172,13 +172,82 @@ public class MySQLUtil {
 		return null;
 	}
 
+	/**
+	 * 生成 COUNT 查询：定位括号深度为 0、且不在引号/注释中的第一个 FROM 关键字并截取其后的部分。
+	 * 不再使用 {@code lastIndexOf("FROM")}，避免子查询或字符串字面量中的 FROM 被误判。
+	 *
+	 * @param sql 原始查询 SQL，null 返回 null
+	 * @return COUNT 语句
+	 * @throws IllegalArgumentException SQL 中不存在顶层 FROM 子句时抛出
+	 */
 	public static String getCntSql(String sql) {
 		if (sql == null) {
 			return null;
 		}
-		StringBuilder sizeSql = new StringBuilder("SELECT COUNT(*) ");
-		sizeSql.append(sql.substring(sql.toUpperCase().lastIndexOf("FROM")));
-		return sizeSql.toString();
+		int fromIndex = findTopLevelFrom(sql);
+		if (fromIndex < 0) {
+			throw new IllegalArgumentException("无法生成 COUNT 语句：SQL 中缺少顶层 FROM 子句");
+		}
+		return "SELECT COUNT(*) " + sql.substring(fromIndex);
+	}
+
+	private static int findTopLevelFrom(String sql) {
+		int depth = 0;
+		int length = sql.length();
+		for (int i = 0; i < length; i++) {
+			char c = sql.charAt(i);
+			char next = i + 1 < length ? sql.charAt(i + 1) : '\0';
+			if (c == '\'' || c == '"' || c == '`') {
+				i = skipQuoted(sql, i, c);
+			} else if (c == '-' && next == '-') {
+				int newline = sql.indexOf('\n', i + 2);
+				i = newline < 0 ? length : newline;
+			} else if (c == '#') {
+				int newline = sql.indexOf('\n', i + 1);
+				i = newline < 0 ? length : newline;
+			} else if (c == '/' && next == '*') {
+				int end = sql.indexOf("*/", i + 2);
+				i = end < 0 ? length : end + 1;
+			} else if (c == '(') {
+				depth++;
+			} else if (c == ')') {
+				depth = Math.max(0, depth - 1);
+			} else if (depth == 0 && (c == 'f' || c == 'F') && matchesFromKeyword(sql, i)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static boolean matchesFromKeyword(String sql, int index) {
+		if (index + 4 > sql.length() || !sql.regionMatches(true, index, "FROM", 0, 4)) {
+			return false;
+		}
+		boolean leftOk = index == 0 || !isIdentifierChar(sql.charAt(index - 1));
+		boolean rightOk = index + 4 == sql.length() || !isIdentifierChar(sql.charAt(index + 4));
+		return leftOk && rightOk;
+	}
+
+	private static boolean isIdentifierChar(char c) {
+		return Character.isLetterOrDigit(c) || c == '_' || c == '$';
+	}
+
+	private static int skipQuoted(String sql, int start, char quote) {
+		for (int i = start + 1; i < sql.length(); i++) {
+			char c = sql.charAt(i);
+			if (c == '\\' && quote != '`') {
+				i++;
+				continue;
+			}
+			if (c == quote) {
+				if (i + 1 < sql.length() && sql.charAt(i + 1) == quote) {
+					i++;
+					continue;
+				}
+				return i;
+			}
+		}
+		return sql.length();
 	}
 
 	public static <T extends DataModel> T fillPojoByResultSet(ResultSet rs, final Class<T> clazz) {

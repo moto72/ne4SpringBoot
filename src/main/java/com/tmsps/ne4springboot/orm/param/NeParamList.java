@@ -7,7 +7,11 @@ import cn.hutool.core.util.StrUtil;
 
 /**
  * 有序维护动态 SQL 条件及其绑定参数。
+ *
+ * @deprecated 动态条件请迁移至 {@link ParameterBean#whereIf(boolean, String, Object...)} 与
+ *             {@link ParameterBean#andIf(boolean, String, Object...)} 显式拼接；本类仅保留用于兼容旧代码。
  */
+@Deprecated(forRemoval = false, since = "4.2.0.1")
 public class NeParamList {
 
     private final List<NeParam> paramList = new ArrayList<>();

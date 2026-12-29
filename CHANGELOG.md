@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### 行为修正（WP-2 动态条件与查询入口）
+
+- 链式 `ParameterBean` 中混用旧拼接方法（`selectSQL`/`fromSQL`/`sqlAppend`/`sqlParameterAppend`/`sqlParametersAppend`/`sqlAppendLike`/`sqlAppendMoreLike`）抛 `IllegalStateException`，异常信息写明 `whereIf`/`andIf` 等替代方案；旧模式行为不变。
+- `BaseMySQLService.findObj(Class, String, NeParamList)` 补齐 `NeParamTools.handleSql` 处理。
+- `NeParamTools.handleSql` 忽略 `WHERE`/`AND` 关键字大小写与任意空白分隔，并归一化移除空值条件后留下的空白。
+- `MySQLUtil`、`DMSQLUtil`、`RDJCSQLUtil`、`SqlServerUtil` 的 `getCntSql` 改为定位括号深度为 0 且不在引号/注释中的顶层 `FROM`，不再使用 `lastIndexOf("FROM")` 截取；缺少 `FROM` 时抛 `IllegalArgumentException`。
+- `NeParamList`、`NeParamTools` 标记 `@Deprecated`，Javadoc 与异常信息指向 `ParameterBean.whereIf`/`andIf`。
+
 ### 行为修正（WP-1 映射层止血）
 
 - 新增 `NeMappingException`（继承 `NEServiceException`）；`src/main` 不再使用 `printStackTrace`，反射与映射失败在严格模式下抛出异常。

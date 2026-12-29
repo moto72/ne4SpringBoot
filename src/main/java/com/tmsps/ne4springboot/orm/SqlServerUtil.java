@@ -158,13 +158,8 @@ public class SqlServerUtil {
 	}
 
 	public static String getCntSql(String sql) {
-		if (StrUtil.isBlank(sql)) {
-			return null;
-		}
-		StringBuilder sizeSql = new StringBuilder("SELECT COUNT(*) ");
-		sizeSql.append(sql.substring(sql.toUpperCase().lastIndexOf("FROM")));
-		log.debug(sizeSql.toString());
-		return sizeSql.toString();
+		// 与 MySQL 版统一：定位顶层 FROM，避免子查询/字符串字面量误截取
+		return MySQLUtil.getCntSql(sql);
 	}
 
 	public static <T extends DataModel> T fillPojoByResultSet(ResultSet rs, final Class<T> clazz) {

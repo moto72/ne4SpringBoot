@@ -297,6 +297,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void selectSQL(String selectSQL) {
+		requireLegacyMode("selectSQL", "ParameterBean.select(...) + from(...) 构造查询");
 		this.select.append(selectSQL.trim());
 	}
 	
@@ -308,6 +309,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void fromSQL(String fromSQL) {
+		requireLegacyMode("fromSQL", "from(...) 追加 FROM 子句");
 		this.from.append(StrUtil.SPACE).append(fromSQL.trim());
 	}
 	
@@ -319,6 +321,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void sqlAppend(String appendSQL) {
+		requireLegacyMode("sqlAppend", "where(...)/and(...)/or(...) 追加条件");
 		if(StrUtil.isNotBlank(appendSQL)) {
 			this.fromSQL(appendSQL);
 		}
@@ -332,6 +335,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void sqlParameterAppend(String appendSQL, String parameter) {
+		requireLegacyMode("sqlParameterAppend", "whereIf(...)/andIf(...) 或 where(...)/and(...) 显式绑定参数");
 		if(StrUtil.isNotBlank(parameter)) {
 			this.fromSQL(appendSQL);
 			this.parametes.add(parameter);
@@ -346,6 +350,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void sqlParametersAppend(String appendSQL, String... parameters) {
+		requireLegacyMode("sqlParametersAppend", "whereIf(...)/andIf(...) 或 where(...)/and(...) 显式绑定参数");
 		if (StrUtil.isAllNotBlank(parameters)) {
 			this.fromSQL(appendSQL);
 			this.parametes.add(parameters);
@@ -361,6 +366,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void sqlAppendLike(String appendSQL, String parameter) {
+		requireLegacyMode("sqlAppendLike", "whereIf(...)/andIf(...) 显式绑定带通配符的参数值");
 		if(StrUtil.isNotBlank(parameter)) {
 			this.fromSQL(appendSQL);
 			this.parametes.addLike(parameter);
@@ -375,6 +381,7 @@ public class ParameterBean {
 	 */
 	@Deprecated(forRemoval = false, since = "4.1.1.2")
 	public void sqlAppendMoreLike(String appendSQL, String... parameters) {
+		requireLegacyMode("sqlAppendMoreLike", "whereIf(...)/andIf(...) 显式绑定带通配符的参数值");
 		if (StrUtil.isAllNotBlank(parameters)) {
 			this.fromSQL(appendSQL);
 			for (String parameter : parameters) {
@@ -429,6 +436,12 @@ public class ParameterBean {
 	public String toString() {
 		String template = phase == QueryPhase.SELECT ? chainSQL.toString() : getSQL();
 		return "ParameterBean{sql='" + template + "', parameterCount=" + getParameterValues().length + '}';
+	}
+
+	private void requireLegacyMode(String method, String alternative) {
+		if (phase != null) {
+			throw new IllegalStateException(method + " 不能在链式查询中使用，请改用 " + alternative);
+		}
 	}
 
 	private void appendParameterizedClause(String method, String keyword, String fragment, Object[] values) {

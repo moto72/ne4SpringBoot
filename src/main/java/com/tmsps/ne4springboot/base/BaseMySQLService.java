@@ -312,7 +312,9 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public <T> T findObj(Class<T> clazz, String sql, NeParamList params) {
-		return this.findObj(clazz, sql, params.getParamValues());
+		// 与 findList(sql, NeParamList) 一致：先应用动态条件处理再执行查询
+		String endSql = NeParamTools.handleSql(sql, params);
+		return this.findObj(clazz, endSql, params.getParamValues());
 	}
 
 	@Override
