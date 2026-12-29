@@ -59,10 +59,21 @@
 
     <dependencyManagement>
         <dependencies>
-            <!-- 覆盖 Spring Boot 4.2.0 BOM 的 Tomcat 11.0.27，修复 CRITICAL CVE-2026-118028；声明需位于 BOM 导入之前 -->
+            <!-- 覆盖 Spring Boot 4.2.0 BOM 的 Tomcat 11.0.27，修复 CRITICAL CVE-2026-118028；声明需位于 BOM 导入之前。
+                 同版本线内的 embed-el / embed-websocket 一并显式对齐，避免组件混用（tomcat-annotations-api 当前不在依赖树中）。 -->
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-core</artifactId>
+                <version>${tomcat.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.tomcat.embed</groupId>
+                <artifactId>tomcat-embed-el</artifactId>
+                <version>${tomcat.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.tomcat.embed</groupId>
+                <artifactId>tomcat-embed-websocket</artifactId>
                 <version>${tomcat.version}</version>
             </dependency>
             <dependency>
