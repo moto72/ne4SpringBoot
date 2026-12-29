@@ -94,6 +94,28 @@ public class FileUtil {
         }
     }
 
+    /**
+     * 读取文件全部内容（UTF-8），保留原始换行符；读取失败返回空字符串。
+     *
+     * @param filePath 文件路径
+     * @return 文件内容（含换行符）
+     */
+    public static String readString(String filePath) {
+        try {
+            return Files.readString(Path.of(filePath), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            log.warn("文件读取失败: {}", filePath, e);
+            return "";
+        }
+    }
+
+    /**
+     * 读取文件并按行拼接内容（丢弃所有换行符）。
+     *
+     * @deprecated 会丢弃换行符，请使用保留换行的 {@link #readString(String)}；
+     *             本方法保持原有拼接语义以兼容旧调用。
+     */
+    @Deprecated(forRemoval = false, since = "4.2.0.1")
     public static String FileToString(String filePath) {
         try {
             return Files.readString(Path.of(filePath), StandardCharsets.UTF_8)

@@ -64,16 +64,23 @@ class FrameworkRegressionTest {
                 MySQLUtil.getDelRealSQL(app_user.class));
     }
 
+    @SuppressWarnings("deprecation")
     @Test
     void fileUtilitiesUseUtf8AndCloseResources() throws Exception {
         Path file = tempDir.resolve("nested").resolve("测试.txt");
 
-        FileUtil.WriteFile(file.toString(), "第一行");
-        FileUtil.WriteAddFile(file.toString(), "第二行");
+        FileUtil.WriteFile(file.toString(), "第一行" + System.lineSeparator() + "第二行");
 
         assertTrue(Files.exists(file));
+        assertEquals("第一行" + System.lineSeparator() + "第二行", FileUtil.readString(file.toString()));
+        // 旧方法保持原有丢弃换行的拼接语义
         assertEquals("第一行第二行", FileUtil.FileToString(file.toString()));
         assertTrue(FileUtil.GetFileSize(file.toString()) > 0);
+
+        Path appended = tempDir.resolve("appended.txt");
+        FileUtil.WriteFile(appended.toString(), "A");
+        FileUtil.WriteAddFile(appended.toString(), "B");
+        assertEquals("AB" + System.lineSeparator(), FileUtil.readString(appended.toString()));
     }
 
     @Test
@@ -91,6 +98,7 @@ class FrameworkRegressionTest {
         assertTrue(exception.getMessage().contains("异步任务"));
     }
 
+    @SuppressWarnings("deprecation")
     @Test
     void md5UsesStableUtf8Encoding() {
         assertEquals("e10adc3949ba59abbe56e057f20f883e", MD5Util.MD5Normal("123456"));

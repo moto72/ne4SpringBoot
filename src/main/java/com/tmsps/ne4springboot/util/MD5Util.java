@@ -6,8 +6,13 @@ import java.util.Objects;
 import org.springframework.util.DigestUtils;
 
 /**
- * MD5 摘要兼容工具。MD5 不应用于新密码存储或签名场景。
+ * MD5 摘要兼容工具。
+ * <p>
+ * 仅保留给历史数据比对使用；MD5 已不适合作为安全摘要，禁止用于新密码存储与签名场景。
+ *
+ * @deprecated 请勿用于新口令或签名设计；存量比对场景继续使用本类，新代码应迁移到带盐的强哈希方案。
  */
+@Deprecated(forRemoval = false, since = "4.2.0.1")
 public final class MD5Util {
     private static final String MD5_SALT = "NE_CORE";
 

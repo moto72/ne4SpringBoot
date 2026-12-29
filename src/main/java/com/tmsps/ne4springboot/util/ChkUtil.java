@@ -146,14 +146,41 @@ public class ChkUtil {
         return arg.matches("\\w{6,16}");
     }
 
+    /** 默认手机号前缀白名单：1[3-9] 开头（含 166、199 等号段）。 */
+    private static final Set<String> DEFAULT_MOBILE_PREFIXES = Set.of("13", "14", "15", "16", "17", "18", "19");
+    private static volatile Set<String> mobilePrefixes = DEFAULT_MOBILE_PREFIXES;
+
     /**
-     * 验证手机号码
+     * 配置手机号前缀白名单（如 "13"、"166"）；入参为空或没有合法前缀时恢复默认 13~19 号段。
+     * 前缀须以 1 开头且为 2~3 位数字。
+     */
+    public static void setMobilePrefixes(String... prefixes) {
+        if (prefixes == null || prefixes.length == 0) {
+            mobilePrefixes = DEFAULT_MOBILE_PREFIXES;
+            return;
+        }
+        Set<String> configured = new java.util.HashSet<>();
+        for (String prefix : prefixes) {
+            if (prefix == null) {
+                continue;
+            }
+            String normalized = prefix.trim();
+            if (normalized.matches("1\\d{1,2}")) {
+                configured.add(normalized);
+            }
+        }
+        mobilePrefixes = configured.isEmpty() ? DEFAULT_MOBILE_PREFIXES : Set.copyOf(configured);
+    }
+
+    /**
+     * 验证手机号码：11 位数字且以 1 开头，前缀命中可配置白名单（默认 13~19 号段）。
      */
     public static boolean isMobile(String arg) {
-        if (isNull(arg)) {
+        if (isNull(arg) || !arg.matches("1\\d{10}")) {
             return false;
         }
-        return arg.matches("13[0-9]{9}$|14[0-9]{9}|15[0-9]{9}$|17[0-9]{9}$|18[0-9]{9}");
+        Set<String> prefixes = mobilePrefixes;
+        return prefixes.contains(arg.substring(0, 2)) || prefixes.contains(arg.substring(0, 3));
     }
 
     public static boolean isIngteger(String arg) {
@@ -167,10 +194,16 @@ public class ChkUtil {
         return getInteger(arg, 0);
     }
 
+    /**
+     * 解析整数字符串；格式非法或超出 int 范围时返回默认值，不抛出异常。
+     */
     public static Integer getInteger(String arg, Integer defaultVal) {
-        if (isIngteger(arg)) {
+        if (!isIngteger(arg)) {
+            return defaultVal;
+        }
+        try {
             return Integer.parseInt(arg);
-        } else {
+        } catch (NumberFormatException e) {
             return defaultVal;
         }
     }
@@ -212,8 +245,11 @@ public class ChkUtil {
     }
 
     public static boolean in(String val, String... strs) {
+        if (strs == null) {
+            return false;
+        }
         for (String str : strs) {
-            if (val.equals(str)) {
+            if (Objects.equals(val, str)) {
                 return true;
             }
         }

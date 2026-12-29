@@ -41,6 +41,16 @@ public final class WebUtil {
         return getRequest().getSession();
     }
 
+    /**
+     * 获取当前请求已存在的会话；不存在时返回 {@code null}，不会创建新会话（内部使用
+     * {@code request.getSession(false)}）。
+     *
+     * @return 已存在的会话，或 null
+     */
+    public static HttpSession getExistingSession() {
+        return getRequest().getSession(false);
+    }
+
     public static ServletContext getServletContext() {
         WebApplicationContext context = ContextLoader.getCurrentWebApplicationContext();
         if (context != null) {

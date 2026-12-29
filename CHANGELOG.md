@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+### 行为修正（WP-5 工具类与 API 细节）
+
+- `ChkUtil.getInteger` 捕获 `NumberFormatException` 并做 `int` 范围校验，格式非法或越界时返回默认值（`getInteger("99999999999")` 不再抛异常）。
+- `ChkUtil.in(String, String...)` 改用 `Objects.equals`，`in(null, ...)` 不再抛 `NullPointerException`。
+- `ChkUtil.isMobile` 改为「11 位数字且以 1 开头 + 可配置前缀白名单」，默认覆盖 13~19 号段（含 166、199）；新增 `ChkUtil.setMobilePrefixes(String...)`，入参为空或非法时恢复默认。
+- `WebUtil` 新增 `getExistingSession()`（内部 `getSession(false)`，不存在时返回 `null` 且不创建会话）；`getSession()` 行为不变。
+- `FileUtil` 新增 `readString(String)`（UTF-8，保留换行符）；`FileToString` 标记 `@Deprecated` 并保持原有丢弃换行的拼接语义。
+- `DistUtil` 修正单位注释：`getDistance` 实际返回「米」而非 KM；新增 `haversine(...)` 大圆距离方法，返回值单位同为米。
+- `MD5Util` 整体标记 `@Deprecated`，明确禁止用于新口令与签名，仅限历史数据比对（《框架使用手册》对应说明随 WP-6 手册更新落地）。
+
 ### 行为修正（WP-4 文件与上传止血）
 
 - `FileUtil.getTdCode` 校验 `videoId` 必须为单段名称（拒绝 `/`、`\`、`.`/`..`、绝对路径与多段路径），且解析后的文件父目录必须等于目标目录，否则抛 `IllegalArgumentException`。
