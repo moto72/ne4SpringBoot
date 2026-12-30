@@ -6,8 +6,10 @@ import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.param.NeParamList;
+import com.tmsps.ne4springboot.orm.param.NeParamTools;
 import com.tmsps.ne4springboot.orm.param.ParameterBean;
 import com.tmsps.ne4springboot.orm.page.Page;
 
@@ -161,6 +163,40 @@ public interface IBaseService {
 	public Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras);
 
 	public Page pageinate(Page page, String select, String sqlExceptSelect);
+
+	/**
+	 * 带实体类型的分页查询：开启 {@code ne4.orm.logical-delete-enabled=true} 且实体存在
+	 * {@code @NeStatus} 字段时，自动在 {@code sqlExceptSelect} 顶层追加逻辑删除过滤；
+	 * 开关关闭或实体无状态字段时与 {@link #pageinate(Page, String, String, Object...)} 完全一致。
+	 *
+	 * @param clazz 实体类型（用于识别 {@code @NeStatus} 字段）
+	 * @param page 分页参数
+	 * @param select 查询列部分
+	 * @param sqlExceptSelect FROM 及其后部分
+	 * @param paras 查询参数
+	 * @return 分页结果
+	 */
+	default Page pageinate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
+			Object... paras) {
+		return pageinate(page, select, MySQLUtil.appendLogicalDeleteFilter(sqlExceptSelect, clazz), paras);
+	}
+
+	/**
+	 * 带实体类型与 {@link NeParamList} 的分页查询：先在动态条件处理后追加逻辑删除过滤，
+	 * 再执行分页；开关关闭或实体无状态字段时行为与旧重载一致。
+	 *
+	 * @param clazz 实体类型（用于识别 {@code @NeStatus} 字段）
+	 * @param page 分页参数
+	 * @param select 查询列部分
+	 * @param sqlExceptSelect FROM 及其后部分
+	 * @param params 动态条件参数
+	 * @return 分页结果
+	 */
+	default Page pageinate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
+			NeParamList params) {
+		String endSql = NeParamTools.handleSql(sqlExceptSelect, params);
+		return pageinate(page, select, MySQLUtil.appendLogicalDeleteFilter(endSql, clazz), params.getParamValues());
+	}
 
 	public List<Map<String, Object>> findList(String sql, NeParamList params);
 

@@ -246,7 +246,7 @@ public class BaseMySQLService implements IBaseService {
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T extends DataModel> T findObj(String sql, Class<? extends DataModel> clazz) {
-		List<Map<String, Object>> list = findList(sql);
+		List<Map<String, Object>> list = findList(MySQLUtil.appendLogicalDeleteFilter(sql, clazz));
 		if (ChkUtil.listIsNotNull(list)) {
 			return (T) ORMUtil.fillMapToBean(clazz, list.get(0));
 		} else {
@@ -262,8 +262,9 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public <T> List<T> findList(String sql, Class<T> clazz) {
-		log.debug("SQL-:{}", sql);
-		return jdbcTemplate.query(sql, new EntityRowMapper<T>(clazz));
+		String effectiveSql = MySQLUtil.appendLogicalDeleteFilter(sql, clazz);
+		log.debug("SQL-:{}", effectiveSql);
+		return jdbcTemplate.query(effectiveSql, new EntityRowMapper<T>(clazz));
 	}
 
 	@Override
@@ -274,20 +275,20 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public <T> List<T> findList(Class<T> clazz, String sql, Object... vals) {
-		List<Map<String, Object>> list = this.findList(sql, vals);
+		List<Map<String, Object>> list = this.findList(MySQLUtil.appendLogicalDeleteFilter(sql, clazz), vals);
 		return ORMUtil.fillMapToList(list, clazz);
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T extends DataModel> T findObj(String sql, Object[] vals, Class<? extends DataModel> modelClass) {
-		Map<String, Object> map = this.findObj(sql, vals);
+		Map<String, Object> map = this.findObj(MySQLUtil.appendLogicalDeleteFilter(sql, modelClass), vals);
 		return (T) ORMUtil.fillMapToAnyBean(modelClass, map);
 	}
 
 	@Override
 	public <T> T findObj(Class<T> clazz, String sql, Object... vals) {
-		Map<String, Object> map = this.findObj(sql, vals);
+		Map<String, Object> map = this.findObj(MySQLUtil.appendLogicalDeleteFilter(sql, clazz), vals);
 		return ORMUtil.fillMapToAnyBean(clazz, map);
 	}
 
@@ -335,7 +336,9 @@ public class BaseMySQLService implements IBaseService {
 	public <T> T findObj(Class<T> clazz, String sql, NeParamList params) {
 		// 与 findList(sql, NeParamList) 一致：先应用动态条件处理再执行查询
 		String endSql = NeParamTools.handleSql(sql, params);
-		return this.findObj(clazz, endSql, params.getParamValues());
+		endSql = MySQLUtil.appendLogicalDeleteFilter(endSql, clazz);
+		Map<String, Object> map = this.findObj(endSql, params.getParamValues());
+		return ORMUtil.fillMapToAnyBean(clazz, map);
 	}
 
 	@Override
@@ -788,7 +791,9 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public <T> List<T> findList(Class<T> clazz, String sql, NeParamList params) {
-		List<Map<String, Object>> list = this.findList(sql, params);
+		String endSql = NeParamTools.handleSql(sql, params);
+		endSql = MySQLUtil.appendLogicalDeleteFilter(endSql, clazz);
+		List<Map<String, Object>> list = this.findList(endSql, params.getParamValues());
 		return ORMUtil.fillMapToList(list, clazz);
 	}
 

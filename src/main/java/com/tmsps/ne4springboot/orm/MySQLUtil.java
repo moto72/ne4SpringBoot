@@ -127,6 +127,148 @@ public class MySQLUtil {
 	}
 
 	/**
+	 * 在查询 SQL 的顶层 WHERE 条件上追加逻辑删除过滤（{@code <状态列> <> -100}）。
+	 * <p>
+	 * 仅在 {@code ne4.orm.logical-delete-enabled=true} 且实体存在 {@code @NeStatus} 字段时改写；
+	 * 开关关闭、实体无状态字段或 {@code sql}/{@code clazz} 为空时原样返回（保证关闭时 SQL 逐字节不变）。
+	 * 过滤条件插入在顶层 {@code GROUP BY}/{@code HAVING}/{@code ORDER BY}/{@code LIMIT}/
+	 * {@code FOR UPDATE}/{@code UNION}/语句结束分号之前；若顶层不存在 WHERE 则新增 WHERE。
+	 *
+	 * @param sql 原始查询 SQL
+	 * @param clazz 实体类型（用于定位 {@code @NeStatus} 字段），可为 null
+	 * @return 改写后的 SQL 或原始 SQL
+	 */
+	public static String appendLogicalDeleteFilter(String sql, Class<?> clazz) {
+		if (sql == null || clazz == null) {
+			return sql;
+		}
+		Field statusField = logicalDeleteField(clazz);
+		if (statusField == null) {
+			return sql;
+		}
+		String condition = "`" + ClassUtil.getColumnName(statusField) + "` <> -100";
+		int cut = findLogicalDeleteInsertIndex(sql);
+		String head = sql.substring(0, cut);
+		String tail = sql.substring(cut);
+		boolean hasWhere = containsTopLevelWord(head, "where");
+		StringBuilder sb = new StringBuilder(head.stripTrailing());
+		sb.append(hasWhere ? " and " : " where ").append(condition);
+		if (!tail.isEmpty()) {
+			if (tail.charAt(0) == ';') {
+				sb.append(tail);
+			} else {
+				sb.append(' ').append(tail.stripLeading());
+			}
+		}
+		return sb.toString();
+	}
+
+	private static int findLogicalDeleteInsertIndex(String sql) {
+		int depth = 0;
+		int length = sql.length();
+		for (int i = 0; i < length; i++) {
+			char c = sql.charAt(i);
+			char next = i + 1 < length ? sql.charAt(i + 1) : '\0';
+			if (c == '\'' || c == '"' || c == '`') {
+				i = skipQuoted(sql, i, c);
+			} else if (c == '-' && next == '-') {
+				int newline = sql.indexOf('\n', i + 2);
+				i = newline < 0 ? length : newline;
+			} else if (c == '#') {
+				int newline = sql.indexOf('\n', i + 1);
+				i = newline < 0 ? length : newline;
+			} else if (c == '/' && next == '*') {
+				int end = sql.indexOf("*/", i + 2);
+				i = end < 0 ? length : end + 1;
+			} else if (c == '(') {
+				depth++;
+			} else if (c == ')') {
+				depth = Math.max(0, depth - 1);
+			} else if (depth == 0) {
+				if (c == ';') {
+					return i;
+				}
+				if (i == 0 || !isIdentifierChar(sql.charAt(i - 1))) {
+					if (matchesPhrase(sql, i, "group by") || matchesPhrase(sql, i, "order by")
+							|| matchesPhrase(sql, i, "for update") || matchesWord(sql, i, "having")
+							|| matchesWord(sql, i, "limit") || matchesWord(sql, i, "union")) {
+						return i;
+					}
+				}
+			}
+		}
+		return length;
+	}
+
+	private static boolean containsTopLevelWord(String sql, String word) {
+		int depth = 0;
+		int length = sql.length();
+		for (int i = 0; i < length; i++) {
+			char c = sql.charAt(i);
+			char next = i + 1 < length ? sql.charAt(i + 1) : '\0';
+			if (c == '\'' || c == '"' || c == '`') {
+				i = skipQuoted(sql, i, c);
+			} else if (c == '-' && next == '-') {
+				int newline = sql.indexOf('\n', i + 2);
+				i = newline < 0 ? length : newline;
+			} else if (c == '#') {
+				int newline = sql.indexOf('\n', i + 1);
+				i = newline < 0 ? length : newline;
+			} else if (c == '/' && next == '*') {
+				int end = sql.indexOf("*/", i + 2);
+				i = end < 0 ? length : end + 1;
+			} else if (c == '(') {
+				depth++;
+			} else if (c == ')') {
+				depth = Math.max(0, depth - 1);
+			} else if (depth == 0 && matchesWord(sql, i, word)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean matchesWord(String sql, int index, String word) {
+		int len = word.length();
+		if (index + len > sql.length() || !sql.regionMatches(true, index, word, 0, len)) {
+			return false;
+		}
+		boolean leftOk = index == 0 || !isIdentifierChar(sql.charAt(index - 1));
+		boolean rightOk = index + len == sql.length() || !isIdentifierChar(sql.charAt(index + len));
+		return leftOk && rightOk;
+	}
+
+	private static boolean matchesPhrase(String sql, int index, String phrase) {
+		String[] parts = phrase.split(" ");
+		int pos = index;
+		for (int p = 0; p < parts.length; p++) {
+			String part = parts[p];
+			if (p > 0) {
+				int spaces = 0;
+				while (pos < sql.length() && Character.isWhitespace(sql.charAt(pos))) {
+					pos++;
+					spaces++;
+				}
+				if (spaces == 0) {
+					return false;
+				}
+			}
+			if (pos + part.length() > sql.length()
+					|| !sql.regionMatches(true, pos, part, 0, part.length())) {
+				return false;
+			}
+			if (p == 0 && index > 0 && isIdentifierChar(sql.charAt(index - 1))) {
+				return false;
+			}
+			pos += part.length();
+			if (p < parts.length - 1 && pos < sql.length() && isIdentifierChar(sql.charAt(pos))) {
+				return false;
+			}
+		}
+		return pos == sql.length() || !isIdentifierChar(sql.charAt(pos));
+	}
+
+	/**
 	 * 生成变动的update SQL 语句，方便处理变动的字段，不变动的字段不处理，节省工作量
 	 * Author: zhangwei 2015年10月12日 下午7:24:09
 	 */

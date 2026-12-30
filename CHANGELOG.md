@@ -7,6 +7,7 @@
 ### 阶段 3 工程化与能力增强（默认保持既有行为）
 
 - WP-3.1：`Ne4AutoConfiguration` 在存在 `JdbcTemplate` 与 `NamedParameterJdbcTemplate` Bean 时自动注册默认 `IBaseService`（`BaseMySQLService`），业务工程无需 `@ComponentScan("com.tmsps.ne4springboot")` 即可注入；过渡期保留 `BaseMySQLService` 的 `@Service`，以 `@ConditionalOnMissingBean(IBaseService.class)` 避免与组件扫描重复注册，业务自定义 `IBaseService` Bean 时优先生效。
+- WP-3.2：逻辑删除生效范围补齐：开启 `ne4.orm.logical-delete-enabled=true` 且实体存在 `@NeStatus` 字段时，带实体类参数的 `findList(Class, ...)`、`findObj(Class, ...)` 入口（含 `Object...`、`NeParamList`、`ParameterBean` 委托路径）与新增的 `pageinate(Class, Page, String, String, Object...)` / `pageinate(Class, Page, String, String, NeParamList)` 默认重载自动在顶层 WHERE 追加 `<状态列> <> -100`（插入位置在顶层 `GROUP BY`/`HAVING`/`ORDER BY`/`LIMIT`/`FOR UPDATE`/`UNION`/分号之前）；关闭开关或实体无状态字段时 SQL 逐字节不变。无实体类参数的原始 SQL / Map 返回入口不猜测表名、不自动改写，仍需业务显式过滤。
 
 ## 4.2.1.1 - 2026-12-30
 
