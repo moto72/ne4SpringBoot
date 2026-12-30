@@ -71,6 +71,21 @@ public class Ne4AutoConfiguration {
 	}
 
 	/**
+	 * 保留无参 {@code storageService()} 方法签名仅为保持二进制兼容（旧描述符
+	 * {@code ()Lcom/tmsps/ne4springboot/storage/StorageService;}）。
+	 * <p>
+	 * 本方法<strong>刻意不标注 {@code @Bean}</strong>：Bean 注册由带参
+	 * {@link #storageService(Ne4UploadProperties)} 完成，避免产生重复 Bean 定义。
+	 * 业务新代码应使用带参 {@code @Bean} 方法或直接提供自定义 {@link StorageService} Bean，
+	 * 不要依赖本兼容方法。
+	 *
+	 * @return 使用默认上传配置创建的 {@link StorageService}
+	 */
+	public StorageService storageService() {
+		return storageService(new Ne4UploadProperties());
+	}
+
+	/**
 	 * 容器启动完成后把生效的 {@link StorageService} 注册到静态工具入口；未启用自动配置时
 	 * {@code UploadUtil} 继续使用内置默认实现，行为不变。
 	 */
