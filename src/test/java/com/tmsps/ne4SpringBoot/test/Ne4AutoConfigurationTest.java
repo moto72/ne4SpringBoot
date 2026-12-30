@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -12,9 +13,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Service;
 
+import com.tmsps.ne4springboot.base.BaseMySQLService;
+import com.tmsps.ne4springboot.base.IBaseService;
 import com.tmsps.ne4springboot.config.Ne4AutoConfiguration;
 import com.tmsps.ne4springboot.config.Ne4Properties;
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
@@ -103,6 +109,48 @@ class Ne4AutoConfigurationTest {
         // 清除系统属性后回到默认 true
         System.clearProperty(OrmMappingSupport.STRICT_MAPPING_PROPERTY);
         runner.run(context -> assertTrue(OrmMappingSupport.isStrictMapping()));
+    }
+
+    @Test
+    void autoConfigurationRegistersIBaseServiceWithoutComponentScan() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        NamedParameterJdbcTemplate namedTemplate = mock(NamedParameterJdbcTemplate.class);
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(Ne4AutoConfiguration.class))
+                .withBean(JdbcTemplate.class, () -> jdbcTemplate)
+                .withBean(NamedParameterJdbcTemplate.class, () -> namedTemplate)
+                .run(context -> {
+                    IBaseService service = context.getBean(IBaseService.class);
+                    assertNotNull(service);
+                    assertTrue(service instanceof BaseMySQLService);
+                    assertTrue(BaseMySQLService.class.isAnnotationPresent(Service.class),
+                            "过渡期必须保留 @Service 以兼容既有组件扫描");
+                });
+    }
+
+    @Test
+    void customIBaseServiceBeanPreventsAutoConfiguredDefault() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        NamedParameterJdbcTemplate namedTemplate = mock(NamedParameterJdbcTemplate.class);
+        IBaseService custom = new BaseMySQLService(jdbcTemplate, namedTemplate);
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(Ne4AutoConfiguration.class))
+                .withBean(JdbcTemplate.class, () -> jdbcTemplate)
+                .withBean(NamedParameterJdbcTemplate.class, () -> namedTemplate)
+                .withBean(IBaseService.class, () -> custom)
+                .run(context -> {
+                    assertEquals(custom, context.getBean(IBaseService.class));
+                    assertEquals(1, context.getBeansOfType(IBaseService.class).size());
+                });
+    }
+
+    @Test
+    void noIBaseServiceBeanWhenJdbcTemplateMissing() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(Ne4AutoConfiguration.class))
+                .run(context -> {
+                    assertTrue(context.getBeansOfType(IBaseService.class).isEmpty());
+                });
     }
 
     @Test

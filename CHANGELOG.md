@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 阶段 3 工程化与能力增强（默认保持既有行为）
+
+- WP-3.1：`Ne4AutoConfiguration` 在存在 `JdbcTemplate` 与 `NamedParameterJdbcTemplate` Bean 时自动注册默认 `IBaseService`（`BaseMySQLService`），业务工程无需 `@ComponentScan("com.tmsps.ne4springboot")` 即可注入；过渡期保留 `BaseMySQLService` 的 `@Service`，以 `@ConditionalOnMissingBean(IBaseService.class)` 避免与组件扫描重复注册，业务自定义 `IBaseService` Bean 时优先生效。
+
 ## 4.2.1.1 - 2026-12-30
 
 ### 依赖升级

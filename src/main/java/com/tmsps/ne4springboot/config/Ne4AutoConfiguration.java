@@ -3,12 +3,18 @@ package com.tmsps.ne4springboot.config;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import com.tmsps.ne4springboot.base.BaseMySQLService;
+import com.tmsps.ne4springboot.base.IBaseService;
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.SqlLogger;
 import com.tmsps.ne4springboot.security.PermissionResolver;
@@ -26,14 +32,33 @@ import com.tmsps.ne4springboot.util.UploadUtil;
  * <p>
  * 未配置的键会清除静态覆盖，回退到系统属性/环境变量/默认值；默认注册 {@link StorageService}
  * （可用 {@code @ConditionalOnMissingBean} 被业务自定义 Bean 覆盖）并将其注册为 {@code UploadUtil} 的默认实现。
+ * <p>
+ * 同时默认注册 {@link IBaseService}（{@link BaseMySQLService}）：只要容器中存在 {@link JdbcTemplate}
+ * 与 {@link NamedParameterJdbcTemplate}，业务工程无需 {@code @ComponentScan("com.tmsps.ne4springboot")}
+ * 即可注入；过渡期保留 {@code BaseMySQLService} 的 {@code @Service}，自动配置使用
+ * {@code @ConditionalOnMissingBean(IBaseService.class)} 避免与组件扫描重复注册，业务提供自定义
+ * {@code IBaseService} 时以业务 Bean 为准。
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration")
 @EnableConfigurationProperties(Ne4Properties.class)
 public class Ne4AutoConfiguration {
 
 	public Ne4AutoConfiguration(Environment environment) {
 		OrmMappingSupport.configure(environment);
 		SqlLogger.configure(environment);
+	}
+
+	/**
+	 * 自动注册默认的 {@link IBaseService} 实现（过渡期保留 {@code BaseMySQLService} 的 {@code @Service}）。
+	 * 仅在存在 JDBC 模板且业务未提供 {@link IBaseService} Bean 时生效。
+	 */
+	@Bean
+	@ConditionalOnClass(JdbcTemplate.class)
+	@ConditionalOnBean({ JdbcTemplate.class, NamedParameterJdbcTemplate.class })
+	@ConditionalOnMissingBean(IBaseService.class)
+	public BaseMySQLService baseMySQLService(JdbcTemplate jdbcTemplate,
+			NamedParameterJdbcTemplate namedParameterJdbcTemplate, Environment environment) {
+		return new BaseMySQLService(jdbcTemplate, namedParameterJdbcTemplate, environment);
 	}
 
 	/**
