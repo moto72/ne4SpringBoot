@@ -117,13 +117,24 @@ public class ClassUtil {
 	 */
 	public static Field getFieldByName(Class<?> clazz, String fieldName) {
 		for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
-			try {
-				return current.getDeclaredField(fieldName);
-			} catch (NoSuchFieldException e) {
-				// 继续向父类查找
+			Field field = EntityMetadataCache.declaredField(current, fieldName);
+			if (field != null) {
+				return field;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * 通过无参构造器实例化类型（构造器按类缓存并只开启一次访问权限）。
+	 *
+	 * @param clazz 目标类型
+	 * @param <T> 目标类型
+	 * @return 新实例
+	 * @throws NeMappingException 缺少无参构造器或实例化失败时抛出
+	 */
+	public static <T> T newInstance(Class<T> clazz) {
+		return EntityMetadataCache.newInstance(clazz);
 	}
 
 	/**
@@ -139,15 +150,11 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(NotMap.class) || field.isSynthetic()) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {
 				Object value = field.get(obj);
 				list.add(value);
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return list;
@@ -161,15 +168,11 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(NotMap.class) || field.isSynthetic()) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {
 				Object value = field.get(obj);
 				list.add(value);
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return list;
@@ -188,14 +191,10 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(NotMap.class) || field.isSynthetic()) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return classMap;
@@ -211,14 +210,10 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(NotMap.class) || field.isAnnotationPresent(PK.class)) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return classMap;
@@ -241,14 +236,10 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).insertable()) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return classMap;
@@ -271,14 +262,10 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(Column.class) && !field.getAnnotation(Column.class).updateable()) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {// name and value
 				classMap.put(field.getName(), field.get(obj));
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return classMap;
@@ -315,8 +302,6 @@ public class ClassUtil {
 			if (field.isAnnotationPresent(NotMap.class) || field.isSynthetic()) {
 				continue;
 			}
-			boolean acc = field.canAccess(obj);
-			field.setAccessible(true);
 			try {// name and value
 				if (field.isAnnotationPresent(PK.class)) {//如果为PK
 					classMap.put(field.getName(), field.get(obj));
@@ -325,8 +310,6 @@ public class ClassUtil {
 				}
 			} catch (Exception e) {
 				OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
-			} finally {
-				field.setAccessible(acc);
 			}
 		} // for end
 		return classMap;
@@ -365,15 +348,12 @@ public class ClassUtil {
 	}// #getIdField
 
 	public static Object getClassVal(Field field, Object obj) {
-		boolean acc = field.canAccess(obj);
-		field.setAccessible(true);
+		EntityMetadataCache.openAccess(field);
 		try {
 			return field.get(obj);
 		} catch (Exception e) {
 			OrmMappingSupport.handleFailure("读取字段值", field, null, asRuntime(e));
 			return null;
-		} finally {
-			field.setAccessible(acc);
 		}
 	}
 
@@ -403,16 +383,13 @@ public class ClassUtil {
 					new IllegalArgumentException("null 不能赋给基本类型"));
 			return false;
 		}
-		boolean acc = field.canAccess(obj);
-		field.setAccessible(true);
+		EntityMetadataCache.openAccess(field);
 		try {
 			field.set(obj, converted);
 			return true;
 		} catch (Exception e) {
 			OrmMappingSupport.handleFailure("字段赋值", field, val, asRuntime(e));
 			return false;
-		} finally {
-			field.setAccessible(acc);
 		}
 	}
 

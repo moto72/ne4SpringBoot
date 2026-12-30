@@ -1,6 +1,5 @@
 package com.tmsps.ne4springboot.orm;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -28,14 +27,7 @@ public class EntityRowMapper<T> implements RowMapper<T> {
 
 	@Override
 	public T mapRow(ResultSet rs, int rowNum) {
-		T obj;
-		try {
-			Constructor<T> constructor = type.getDeclaredConstructor();
-			constructor.setAccessible(true);
-			obj = constructor.newInstance();
-		} catch (Exception e) {
-			throw new NeMappingException("无法实例化映射实体: " + type.getName(), e);
-		}
+		T obj = ClassUtil.newInstance(type);
 
 		ResultSetMetaData metaData;
 		int columnCount;

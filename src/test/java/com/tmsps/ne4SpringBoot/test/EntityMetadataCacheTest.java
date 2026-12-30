@@ -2,11 +2,18 @@ package com.tmsps.ne4SpringBoot.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -18,9 +25,12 @@ import org.springframework.mock.env.MockEnvironment;
 import com.tmsps.ne4springboot.annotation.Column;
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.annotation.Table;
+import com.tmsps.ne4springboot.annotation.NeStatus;
+import com.tmsps.ne4springboot.annotation.NeVersion;
 import com.tmsps.ne4springboot.orm.ClassUtil;
 import com.tmsps.ne4springboot.orm.EntityMetadata;
 import com.tmsps.ne4springboot.orm.EntityMetadataCache;
+import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.OrmMappingSupport;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 
@@ -103,6 +113,129 @@ class EntityMetadataCacheTest {
         assertEquals("cache_child", metadata.getTableName());
         assertEquals("id", ClassUtil.getIdField(CacheChild.class).getName());
         assertEquals(List.of("record_id", "created", "name"), ClassUtil.getInsertablePropertyNames(CacheChild.class));
+    }
+
+    @Test
+    void precompiledSqlIsCachedPerVariantAndSwitchDoesNotRebuild() {
+        String insert = MySQLUtil.getInsSQL(CacheChild.class);
+        String update = MySQLUtil.getUpdateSQL(CacheChild.class);
+        String delete = MySQLUtil.getDelRealSQL(CacheChild.class);
+        String select = MySQLUtil.getSelectSQL(CacheChild.class, false);
+        String namedInsert = MySQLUtil.getNamedParameterInsertSQL(CacheChild.class);
+        String namedUpdate = MySQLUtil.getNamedParameterUpdateSQL(CacheChild.class);
+
+        assertSame(insert, MySQLUtil.getInsSQL(CacheChild.class));
+        assertSame(update, MySQLUtil.getUpdateSQL(CacheChild.class));
+        assertSame(delete, MySQLUtil.getDelRealSQL(CacheChild.class));
+        assertSame(select, MySQLUtil.getSelectSQL(CacheChild.class, false));
+        assertSame(namedInsert, MySQLUtil.getNamedParameterInsertSQL(CacheChild.class));
+        assertSame(namedUpdate, MySQLUtil.getNamedParameterUpdateSQL(CacheChild.class));
+
+        String annotatedDelete = MySQLUtil.getDelRealSQL(CacheAnnotated.class);
+        OrmMappingSupport.setLogicalDeleteEnabled(true);
+        String logicalDelete = MySQLUtil.getDelRealSQL(CacheAnnotated.class);
+        assertNotEquals(annotatedDelete, logicalDelete);
+        assertSame(logicalDelete, MySQLUtil.getDelRealSQL(CacheAnnotated.class));
+        OrmMappingSupport.setLogicalDeleteEnabled(false);
+        assertSame(annotatedDelete, MySQLUtil.getDelRealSQL(CacheAnnotated.class));
+
+        String plainUpdate = MySQLUtil.getUpdateSQL(CacheAnnotated.class);
+        OrmMappingSupport.setOptimisticLockEnabled(true);
+        String optimisticUpdate = MySQLUtil.getUpdateSQL(CacheAnnotated.class);
+        assertNotEquals(plainUpdate, optimisticUpdate);
+        assertSame(optimisticUpdate, MySQLUtil.getUpdateSQL(CacheAnnotated.class));
+        OrmMappingSupport.setOptimisticLockEnabled(false);
+        assertSame(plainUpdate, MySQLUtil.getUpdateSQL(CacheAnnotated.class));
+    }
+
+    @Test
+    void shadowedFieldsAreDetectedWithoutChangingMappingResult() {
+        EntityMetadata metadata = EntityMetadataCache.get(ShadowChild.class);
+        assertEquals(List.of("id", "name"), metadata.getFields().stream().map(Field::getName)
+                .collect(Collectors.toList()));
+        Field nameField = metadata.getFields().get(1);
+        assertEquals(ShadowChild.class, nameField.getDeclaringClass());
+        assertEquals(1, metadata.getShadowedFields().size());
+        EntityMetadata.ShadowedField shadowed = metadata.getShadowedFields().get(0);
+        assertEquals("name", shadowed.fieldName());
+        assertEquals(ShadowBase.class, shadowed.parentField().getDeclaringClass());
+        assertEquals(ShadowChild.class, shadowed.childField().getDeclaringClass());
+        assertEquals("insert into shadow_child(`id`,`name`) values (?, ?)",
+                MySQLUtil.getInsSQL(ShadowChild.class));
+    }
+
+    @Test
+    void metadataCacheDoesNotPreventClassUnloading() throws Exception {
+        WeakReference<Class<?>> reference = cacheIsolatedClass();
+        for (int i = 0; i < 100 && reference.get() != null; i++) {
+            System.gc();
+            System.runFinalization();
+            Thread.sleep(20);
+        }
+        assertNull(reference.get(), "元数据缓存必须与 Class 弱关联，不能阻止类卸载");
+    }
+
+    private static WeakReference<Class<?>> cacheIsolatedClass() throws Exception {
+        IsolatedClassLoader loader = new IsolatedClassLoader();
+        Class<?> isolated = loader.defineIsolatedClass("Ne4IsolatedCacheProbe");
+        EntityMetadata metadata = EntityMetadataCache.get(isolated);
+        assertNotNull(metadata);
+        assertSame(metadata, EntityMetadataCache.get(isolated));
+        return new WeakReference<>(isolated);
+    }
+
+    static class IsolatedClassLoader extends ClassLoader {
+        IsolatedClassLoader() {
+            super(EntityMetadataCacheTest.class.getClassLoader());
+        }
+
+        Class<?> defineIsolatedClass(String name) throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeInt(0xCAFEBABE);
+            out.writeShort(0);
+            out.writeShort(65);
+            out.writeShort(5);
+            out.writeByte(1);
+            out.writeUTF(name);
+            out.writeByte(7);
+            out.writeShort(1);
+            out.writeByte(1);
+            out.writeUTF("java/lang/Object");
+            out.writeByte(7);
+            out.writeShort(3);
+            out.writeShort(0x0021);
+            out.writeShort(2);
+            out.writeShort(4);
+            out.writeShort(0);
+            out.writeShort(0);
+            out.writeShort(0);
+            out.writeShort(0);
+            out.flush();
+            byte[] data = bytes.toByteArray();
+            return defineClass(name, data, 0, data.length);
+        }
+    }
+
+    static class ShadowBase extends DataModel {
+        @PK
+        protected Long id;
+        protected String name;
+    }
+
+    @Table("shadow_child")
+    static class ShadowChild extends ShadowBase {
+        private String name;
+    }
+
+    @Table("cache_annot")
+    static class CacheAnnotated extends DataModel {
+        @PK
+        private Long id;
+        @NeVersion
+        private Long version;
+        @NeStatus
+        private Integer status;
     }
 
     static class CacheBase extends DataModel {

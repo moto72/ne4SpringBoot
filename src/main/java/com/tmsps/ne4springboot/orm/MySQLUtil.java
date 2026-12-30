@@ -23,27 +23,12 @@ import cn.hutool.core.util.StrUtil;
 public class MySQLUtil {
 
 	public static String getInsSQL(final Class<? extends DataModel> clazz) {
-		int i = 0;
-		StringBuilder sb = new StringBuilder("insert into").append(StrUtil.SPACE);
-		// 获取表名称
-		sb.append(ClassUtil.getTableName(clazz)).append("(");
-		// 获取class中需要映射的属性名
-		List<String> names = ClassUtil.getInsertablePropertyNames(clazz);
-		if (names.isEmpty()) {
-			throw new IllegalArgumentException("没有可插入字段: " + ClassUtil.getTableName(clazz));
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
+		String sql = metadata.getInsertSql();
+		if (sql == null) {
+			throw new IllegalArgumentException("没有可插入字段: " + metadata.getTableName());
 		}
-		for (i = 0; i < names.size() - 1; i++) {
-			// 生成映射的insert 语句
-			sb.append('`').append(names.get(i)).append("`,");
-		}
-		sb.append('`').append(names.get(names.size() - 1)).append('`');
-		sb.append(") values (");
-		for (i = 0; i < names.size() - 1; i++) {
-			// 生成映射的占位符
-			sb.append("?, ");
-		}
-		sb.append("?)");
-		return sb.toString();
+		return sql;
 	}
 	
 	public static String getTemplateInsSQL(final String tableName,final List<Object> propertys) {
@@ -67,7 +52,20 @@ public class MySQLUtil {
 	}
 
 	public static String getUpdateSQL(final Class<? extends DataModel> clazz) {
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
 		Field versionField = optimisticVersionField(clazz);
+		if (metadata.getPrimaryKeyField() == null) {
+			// 无主键候选时沿用旧路径（严格模式抛 NeMappingException，宽松模式回退首个字段）
+			return buildUpdateSqlLegacy(clazz, versionField);
+		}
+		String sql = versionField != null ? metadata.getOptimisticUpdateSql() : metadata.getUpdateSql();
+		if (sql == null) {
+			throw new IllegalArgumentException("没有可更新字段（仅主键或字段均不可更新）: " + metadata.getTableName());
+		}
+		return sql;
+	}
+
+	private static String buildUpdateSqlLegacy(Class<? extends DataModel> clazz, Field versionField) {
 		List<String> columns = new ArrayList<String>();
 		for (Field field : ClassUtil.getClassFields(clazz)) {
 			if (field.isAnnotationPresent((Class<? extends Annotation>) PK.class)
@@ -86,7 +84,6 @@ public class MySQLUtil {
 			throw new IllegalArgumentException("没有可更新字段（仅主键或字段均不可更新）: " + ClassUtil.getTableName(clazz));
 		}
 		StringBuilder sb = new StringBuilder("update").append(StrUtil.SPACE);
-		// 获取表名称
 		sb.append(ClassUtil.getTableName(clazz)).append(StrUtil.SPACE).append("set").append(StrUtil.SPACE);
 		for (String column : columns) {
 			sb.append('`').append(column).append("`= ?,");
@@ -95,14 +92,12 @@ public class MySQLUtil {
 			String versionColumn = ClassUtil.getColumnName(versionField);
 			sb.append('`').append(versionColumn).append("`= `").append(versionColumn).append("` + 1,");
 		}
-		// 去掉 最后的逗号
 		sb.deleteCharAt(sb.length() - 1);
 		sb.append(StrUtil.SPACE).append("where").append(StrUtil.SPACE);
 		sb.append(ClassUtil.getColumnName(ClassUtil.getIdField(clazz))).append(StrUtil.SPACE).append("= ?");
 		if (versionField != null) {
 			sb.append(" and `").append(ClassUtil.getColumnName(versionField)).append("` = ?");
 		}
-
 		return sb.toString();
 	}
 
@@ -311,16 +306,26 @@ public class MySQLUtil {
 	}
 
 	public static String getDelRealSQL(final Class<? extends DataModel> clazz) {
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
 		Field statusField = logicalDeleteField(clazz);
+		if (metadata.getPrimaryKeyField() == null) {
+			return buildDelRealSqlLegacy(clazz, statusField);
+		}
 		if (statusField != null) {
 			// 逻辑删除：把删除转为状态更新（status = -100）
+			return metadata.getLogicalDeleteSql();
+		}
+		return metadata.getDeleteSql();
+	}
+
+	private static String buildDelRealSqlLegacy(Class<? extends DataModel> clazz, Field statusField) {
+		if (statusField != null) {
 			StringBuilder logical = new StringBuilder("update ").append(ClassUtil.getTableName(clazz)).append(" set `")
 					.append(ClassUtil.getColumnName(statusField)).append("` = -100 where ")
 					.append(ClassUtil.getColumnName(ClassUtil.getIdField(clazz))).append(" = ?");
 			return logical.toString();
 		}
 		StringBuilder sb = new StringBuilder("delete from").append(StrUtil.SPACE);
-		// 获取表名称
 		sb.append(ClassUtil.getTableName(clazz)).append(" where ");
 		Field id = ClassUtil.getIdField(clazz);
 		sb.append(ClassUtil.getColumnName(id)).append(" = ?");
@@ -336,19 +341,22 @@ public class MySQLUtil {
 	}
 
 	public static String getSelectSQL(final Class<? extends DataModel> clazz, boolean status) {
-		StringBuilder sb = new StringBuilder("select * from  ");
-		// 获取表名
-		sb.append(ClassUtil.getTableName(clazz)).append(" where ");
-		Field id = ClassUtil.getIdField(clazz);
-		sb.append(ClassUtil.getColumnName(id)).append(" = ?");
-		if (status) {// 是否需要标识位 status
-			sb.append(" and status = 0");
-		}
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
 		Field statusField = logicalDeleteField(clazz);
-		if (statusField != null) {
-			sb.append(" and `").append(ClassUtil.getColumnName(statusField)).append("` <> -100");
+		if (metadata.getPrimaryKeyField() == null) {
+			StringBuilder sb = new StringBuilder("select * from  ");
+			sb.append(ClassUtil.getTableName(clazz)).append(" where ");
+			Field id = ClassUtil.getIdField(clazz);
+			sb.append(ClassUtil.getColumnName(id)).append(" = ?");
+			if (status) {
+				sb.append(" and status = 0");
+			}
+			if (statusField != null) {
+				sb.append(" and `").append(ClassUtil.getColumnName(statusField)).append("` <> -100");
+			}
+			return sb.toString();
 		}
-		return sb.toString();
+		return metadata.getSelectSql(status, statusField != null);
 	}
 
 	public static String getSelectByIdSQL(String tableName, String pkName) {
@@ -474,18 +482,11 @@ public class MySQLUtil {
 	 * @author: zhangwei(Mr.z).396033084@qq.com @date： 2023/05/20
 	 */
 	public static String getNamedParameterInsertSQL(final Class<? extends DataModel> clazz) {
-		StringBuilder columns = new StringBuilder();
-		StringBuilder values = new StringBuilder();
-		for (Field field : ClassUtil.getInsertableFields(clazz)) {
-			columns.append(ClassUtil.getColumnName(field)).append(',');
-			values.append(':').append(field.getName()).append(',');
-		}
-		if (columns.isEmpty()) {
+		String sql = EntityMetadataCache.get(clazz).getNamedInsertSql();
+		if (sql == null) {
 			throw new IllegalArgumentException("没有可插入字段");
 		}
-		columns.deleteCharAt(columns.length() - 1);
-		values.deleteCharAt(values.length() - 1);
-		return "insert into " + ClassUtil.getTableName(clazz) + "(" + columns + ") values(" + values + ")";
+		return sql;
 	}
 	
 	/**
@@ -495,6 +496,14 @@ public class MySQLUtil {
 	 * @author: zhangwei(Mr.z).396033084@qq.com @date： 2023/05/20
 	 */
 	public static String getNamedParameterUpdateSQL(final Class<? extends DataModel> clazz) {
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
+		if (metadata.getPrimaryKeyField() != null) {
+			String sql = metadata.getNamedUpdateSql();
+			if (sql == null) {
+				throw new IllegalArgumentException("没有可更新字段");
+			}
+			return sql;
+		}
 		StringBuilder assignments = new StringBuilder();
 		for (Field field : ClassUtil.getClassFields(clazz)) {
 			if (field.isAnnotationPresent(PK.class) || field.isAnnotationPresent(UpdateIgnore.class)) {

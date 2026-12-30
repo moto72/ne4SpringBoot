@@ -51,14 +51,7 @@ public class ORMUtil {
 		if (ObjectUtil.isNull(map)) {
 			return null;
 		}
-		T obj;
-		try {
-			java.lang.reflect.Constructor<T> constructor = clazz.getDeclaredConstructor();
-			constructor.setAccessible(true);
-			obj = constructor.newInstance();
-		} catch (Exception e) {
-			throw new NeMappingException("无法实例化映射实体: " + clazz.getName(), e);
-		}
+		T obj = ClassUtil.newInstance(clazz);
 		Map<String, Object> lookup = OrmMappingSupport.normalizeLookup(map);
 		for (Field field : ClassUtil.getClassFields(clazz)) {
 			String columnKey = OrmMappingSupport.normalizeColumnKey(ClassUtil.getColumnName(field));
