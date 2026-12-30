@@ -138,6 +138,50 @@ public final class UploadUtil {
         return getStorageService().isAllowedSuffix(fileName, allowedSuffixes);
     }
 
+    /**
+     * 校验文件内容魔数是否与扩展名匹配（委托当前 {@link StorageService}）。
+     *
+     * @param fileName 文件名（取扩展名）
+     * @param content 文件内容
+     * @return 是否通过校验
+     */
+    public static boolean isValidMagicNumber(String fileName, byte[] content) {
+        return getStorageService().isValidMagicNumber(fileName, content);
+    }
+
+    /**
+     * 校验上传内容（类型、魔数与单文件上限，委托当前 {@link StorageService}）。
+     *
+     * @param fileName 文件名
+     * @param content 文件内容
+     * @throws IllegalArgumentException 校验失败时抛出
+     */
+    public static void validateUpload(String fileName, byte[] content) {
+        getStorageService().validateUpload(fileName, content);
+    }
+
+    /**
+     * 校验上传内容（类型、魔数、单文件上限与总配额，委托当前 {@link StorageService}）。
+     *
+     * @param fileName 文件名
+     * @param content 文件内容
+     * @param usedTotalBytes 已使用总大小（字节）
+     * @throws IllegalArgumentException 校验失败时抛出
+     */
+    public static void validateUpload(String fileName, byte[] content, long usedTotalBytes) {
+        getStorageService().validateUpload(fileName, content, usedTotalBytes);
+    }
+
+    /**
+     * 当前生效存储实现的上传根目录路径解析（防穿越，越界抛 {@link IllegalArgumentException}）。
+     *
+     * @param relativePath 相对路径
+     * @return 规范化后的路径
+     */
+    public static Path resolveUploadPath(String relativePath) {
+        return getStorageService().resolvePath(relativePath);
+    }
+
     protected static String reFileName() {
         return IdUtil.getSnowflakeNextIdStr();
     }

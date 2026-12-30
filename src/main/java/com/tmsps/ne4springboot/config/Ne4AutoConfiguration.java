@@ -40,7 +40,7 @@ import com.tmsps.ne4springboot.util.UploadUtil;
  * {@code IBaseService} 时以业务 Bean 为准。
  */
 @AutoConfiguration(afterName = "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration")
-@EnableConfigurationProperties(Ne4Properties.class)
+@EnableConfigurationProperties({ Ne4Properties.class, Ne4UploadProperties.class })
 public class Ne4AutoConfiguration {
 
 	public Ne4AutoConfiguration(Environment environment) {
@@ -66,8 +66,8 @@ public class Ne4AutoConfiguration {
 	 */
 	@Bean
 	@ConditionalOnMissingBean(StorageService.class)
-	public StorageService storageService() {
-		return new LocalStorageService();
+	public StorageService storageService(Ne4UploadProperties uploadProperties) {
+		return new LocalStorageService(uploadProperties);
 	}
 
 	/**
