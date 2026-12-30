@@ -142,6 +142,22 @@ public class MySQLUtil {
 			return sql;
 		}
 		String condition = "`" + ClassUtil.getColumnName(statusField) + "` <> -100";
+		return appendTopLevelCondition(sql, condition);
+	}
+
+	/**
+	 * 在 SQL 顶层 WHERE 条件上追加一个条件（若顶层不存在 WHERE 则新增 WHERE），
+	 * 插入位置保持在顶层 {@code GROUP BY}/{@code HAVING}/{@code ORDER BY}/{@code LIMIT}/
+	 * {@code FOR UPDATE}/{@code UNION}/语句结束分号之前。
+	 *
+	 * @param sql 原始 SQL
+	 * @param condition 追加条件（不含前导 AND/WHERE）
+	 * @return 改写后的 SQL
+	 */
+	public static String appendTopLevelCondition(String sql, String condition) {
+		if (sql == null || condition == null || condition.isBlank()) {
+			return sql;
+		}
 		int cut = findLogicalDeleteInsertIndex(sql);
 		String head = sql.substring(0, cut);
 		String tail = sql.substring(cut);
