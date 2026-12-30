@@ -16,6 +16,7 @@
 - WP-3.10：新增 Testcontainers MySQL 8 集成测试 `MySql8IntegrationIT`（test 作用域依赖 `testcontainers-junit-jupiter`、`testcontainers-mysql`、`mysql-connector-j`，复用 Boot BOM 版本），覆盖附录 P1~P7、CRUD、`@Column` 读写、继承字段、类型转换、批量保存/更新、`deleteByIds`、分页/keyset、逻辑删除/乐观锁与事务回滚；通过 `maven-failsafe-plugin` 在 `verify` 阶段执行，支持 `-DskipITs` 跳过，无 Docker 环境通过 `disabledWithoutDocker = true` 自动跳过；连接信息完全由 Testcontainers 动态分配，不提交固定地址或凭据；CI `build-and-test` 任务在 `mvn -B clean verify` 中执行 IT 并归档 failsafe 报告。
 - WP-3.11：新增 JMH 基准类 `MetadataCacheBenchmark`（test 作用域依赖 `jmh-core`、`jmh-generator-annprocess` 1.37）与基准报告 `docs/基准报告-WP-3.11-元数据缓存.md`，量化元数据缓存、预生成 SQL 缓存相对每次反射扫描的耗时收益（本地采样：字段扫描约 41 ns/op vs 未缓存约 201 ns/op，约 4.9×；预生成 INSERT SQL 约 34 ns/op）。
 - WP-3.13：新增 `ArchitectureTest`（test 作用域依赖 `archunit-junit5` 1.4.1）：主代码禁止调用 `Throwable.printStackTrace`、ORM 包不得依赖 `jakarta.servlet`/`org.springframework.web`/`org.springframework.http`、异常包不得反向依赖 ORM，并校验映射异常不泄露字段值。
+- WP-3.12：引入 `spring-boot-configuration-processor`（provided，编译期生成 `META-INF/spring-configuration-metadata.json`）；新增 JaCoCo（prepare-agent 与 verify 报告）、CycloneDX（package 阶段生成 `target/bom.json` 并附加 SBOM）、japicmp（`breakBuildOnBinaryIncompatibleModifications=false` 告警模式，默认 `-Djapicmp.skip=true` 跳过，提供旧版本基线后可 `-Djapicmp.skip=false` 启用）、Spotless（提供 `spotless:apply`/`spotless:check`，不绑定默认生命周期）与 `.github/dependabot.yml`（Maven 与 GitHub Actions 按周更新）；测试构建的 Mockito agent 参数改为 `@{argLine}` 以兼容 JaCoCo 注入。
 
 ## 4.2.1.1 - 2026-12-30
 

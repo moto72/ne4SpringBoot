@@ -52,6 +52,14 @@
         <central.skipPublishing>false</central.skipPublishing>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <jacoco.version>0.8.12</jacoco.version>
+        <cyclonedx.version>2.9.3</cyclonedx.version>
+        <japicmp.version>0.23.1</japicmp.version>
+        <spotless.version>2.44.2</spotless.version>
+        <!-- japicmp 默认跳过（无本地旧版本基线），设置 -Djapicmp.skip=false 可启用告警模式兼容检查 -->
+        <japicmp.skip>true</japicmp.skip>
+        <!-- JaCoCo 覆盖率 agent 占位；prepare-agent 会将此属性替换为 -javaagent 参数 -->
+        <argLine></argLine>
     </properties>
 
     <dependencyManagement>
@@ -139,6 +147,13 @@
             <version>1.4.1</version>
             <scope>test</scope>
         </dependency>
+        <!-- 编译期生成 META-INF/spring-configuration-metadata.json，供 IDE 配置补全；不进入运行时依赖 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 
     <build>
@@ -155,6 +170,11 @@
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
                         </path>
+                        <path>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-configuration-processor</artifactId>
+                            <version>${spring-boot.version}</version>
+                        </path>
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
@@ -163,8 +183,89 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.3</version>
                 <configuration>
-                    <!-- 显式挂载 Mockito agent，消除 JDK 21 动态加载警告 -->
-                    <argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                    <!-- 显式挂载 Mockito agent，消除 JDK 21 动态加载警告；@{argLine} 接收 JaCoCo prepare-agent 注入 -->
+                    <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
+                <version>${cyclonedx.version}</version>
+                <configuration>
+                    <includeTestScope>false</includeTestScope>
+                    <outputFormat>json</outputFormat>
+                    <outputName>bom</outputName>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>make-aggregate-bom</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>makeAggregateBom</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 二进制兼容检查：告警模式（不阻断构建），默认跳过；提供旧版本基线后可用 -Djapicmp.skip=false 启用 -->
+            <plugin>
+                <groupId>com.github.siom79.japicmp</groupId>
+                <artifactId>japicmp-maven-plugin</artifactId>
+                <version>${japicmp.version}</version>
+                <configuration>
+                    <skip>${japicmp.skip}</skip>
+                    <breakBuildOnBinaryIncompatibleModifications>false</breakBuildOnBinaryIncompatibleModifications>
+                    <breakBuildOnSourceIncompatibleModifications>false</breakBuildOnSourceIncompatibleModifications>
+                    <onlyModified>true</onlyModified>
+                    <oldVersion>
+                        <dependency>
+                            <groupId>${project.groupId}</groupId>
+                            <artifactId>${project.artifactId}</artifactId>
+                            <version>4.2.0.1</version>
+                        </dependency>
+                    </oldVersion>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>api-compat-warning</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>cmp</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 代码格式工具：通过 mvn spotless:apply / spotless:check 手动执行，不绑定默认生命周期以免改动存量格式 -->
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>${spotless.version}</version>
+                <configuration>
+                    <java>
+                        <includes>
+                            <include>src/main/java/**/*.java</include>
+                        </includes>
+                        <removeUnusedImports/>
+                    </java>
                 </configuration>
             </plugin>
             <plugin>
