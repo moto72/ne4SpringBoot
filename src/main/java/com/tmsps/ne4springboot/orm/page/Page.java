@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.annotation.JSONField;
 
 import lombok.Data;
 
@@ -66,6 +67,22 @@ public class Page implements Serializable {
 		this(result, pageNumber, pageSize, totalPage,
 				totalRow > Integer.MAX_VALUE ? Integer.MAX_VALUE : totalRow < Integer.MIN_VALUE ? Integer.MIN_VALUE : (int) totalRow);
 		this.total = totalRow;
+	}
+
+	/**
+	 * 规范命名的“是否第一页”；旧 JSON 字段名保持为 {@code frist}，此方法不参与序列化。
+	 */
+	@JSONField(serialize = false, deserialize = false)
+	public boolean isFirst() {
+		return isFrist;
+	}
+
+	/**
+	 * 规范命名的“设置是否第一页”；旧 JSON 字段名保持为 {@code frist}。
+	 */
+	@JSONField(serialize = false, deserialize = false)
+	public void setFirst(boolean first) {
+		this.isFrist = first;
 	}
 
 	public String toJsonString() {

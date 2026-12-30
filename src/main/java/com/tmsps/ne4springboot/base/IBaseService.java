@@ -3,16 +3,20 @@ package com.tmsps.ne4springboot.base;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import com.tmsps.ne4springboot.exception.NEServiceException;
 import com.tmsps.ne4springboot.orm.MySQLUtil;
 import com.tmsps.ne4springboot.orm.model.DataModel;
 import com.tmsps.ne4springboot.orm.param.NeParamList;
 import com.tmsps.ne4springboot.orm.param.NeParamTools;
 import com.tmsps.ne4springboot.orm.param.ParameterBean;
 import com.tmsps.ne4springboot.orm.page.Page;
+import com.tmsps.ne4springboot.orm.page.PageResult;
 import com.tmsps.ne4springboot.orm.page.SeekSupport;
 
 /**
@@ -42,13 +46,46 @@ public interface IBaseService {
 	//批量保存数据
 	public void saves(List<? extends DataModel> datas);
 
-	public <T extends DataModel> T findById(Object idVal, final Class<? extends DataModel> clazz);
+	@Nullable
+	public <T extends DataModel> T findById(Object idVal, final Class<T> clazz);
 
+	/**
+	 * 按主键查询并返回 {@link Optional}：不存在或主键为空时返回 {@link Optional#empty()}。
+	 *
+	 * @param idVal 主键值
+	 * @param clazz 实体类型
+	 * @param <T> 实体类型
+	 * @return 查询结果
+	 */
+	default <T extends DataModel> Optional<T> findOptionalById(Object idVal, Class<T> clazz) {
+		return Optional.ofNullable(findById(idVal, clazz));
+	}
+
+	/**
+	 * 按主键查询，找不到记录时抛出 {@link NEServiceException}（不返回 null）。
+	 *
+	 * @param idVal 主键值
+	 * @param clazz 实体类型
+	 * @param <T> 实体类型
+	 * @return 查询结果（非 null）
+	 * @throws NEServiceException 记录不存在时抛出
+	 */
+	default <T extends DataModel> T getById(Object idVal, Class<T> clazz) {
+		T result = findById(idVal, clazz);
+		if (result == null) {
+			throw new NEServiceException("记录不存在: " + clazz.getName());
+		}
+		return result;
+	}
+
+	@Nullable
 	public Map<String, Object> findObj(String sql);
 
+	@Nullable
 	public Map<String, Object> findObj(String sql, Object[] vals);
 
-	public <T extends DataModel> T findObj(String sql, Class<? extends DataModel> clazz);
+	@Nullable
+	public <T extends DataModel> T findObj(String sql, Class<T> clazz);
 
 	public List<Map<String, Object>> findList(String sql);
 
@@ -60,9 +97,11 @@ public interface IBaseService {
 	public <T> List<T> findList(Class<T> clazz, String sql, Object... vals);
 
 	//查询结果集封装成BEAN
-	public <T extends DataModel> T findObj(String sql, Object[] vals, Class<? extends DataModel> modelClass);
+	@Nullable
+	public <T extends DataModel> T findObj(String sql, Object[] vals, Class<T> modelClass);
 
 	//1.6.5新增
+	@Nullable
 	public <T> T findObj(Class<T> clazz, String sql, Object... vals);
 
 	/**
@@ -74,6 +113,7 @@ public interface IBaseService {
 	 * @return 首个结果，无记录时返回 null
 	 * @throws NullPointerException query 为空时抛出
 	 */
+	@Nullable
 	public <T> T findObj(Class<T> clazz, ParameterBean query);
 
 	/**
@@ -100,6 +140,7 @@ public interface IBaseService {
 	 * @Description: 新增查询参数为 NeParamList
 	 * @author: zhangwei(Mr.z).396033084@qq.com @date： 2023/03/02
 	 */
+	@Nullable
 	public <T> T findObj(Class<T> clazz, String sql, NeParamList params);
 
 	/**
@@ -274,21 +315,95 @@ public interface IBaseService {
 		return rows;
 	}
 
-	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras);
-
-	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect);
-
-	//新增page参数，少一个形参
-	public Page pageinate(Page page, String select, String sqlExceptSelect, NeParamList params);
-
-	public Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras);
-
-	public Page pageinate(Page page, String select, String sqlExceptSelect);
+	/**
+	 * 规范命名的分页查询。
+	 */
+	default Page paginate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
+		return pageinate(pageNumber, pageSize, select, sqlExceptSelect, paras);
+	}
 
 	/**
-	 * 带实体类型的分页查询：开启 {@code ne4.orm.logical-delete-enabled=true} 且实体存在
+	 * 规范命名的分页查询。
+	 */
+	default Page paginate(int pageNumber, int pageSize, String select, String sqlExceptSelect) {
+		return pageinate(pageNumber, pageSize, select, sqlExceptSelect);
+	}
+
+	/**
+	 * 规范命名的分页查询（带 {@link NeParamList}）。
+	 */
+	default Page paginate(Page page, String select, String sqlExceptSelect, NeParamList params) {
+		return pageinate(page, select, sqlExceptSelect, params);
+	}
+
+	/**
+	 * 规范命名的分页查询（带参数）。
+	 */
+	default Page paginate(Page page, String select, String sqlExceptSelect, Object... paras) {
+		return pageinate(page, select, sqlExceptSelect, paras);
+	}
+
+	/**
+	 * 规范命名的分页查询。
+	 */
+	default Page paginate(Page page, String select, String sqlExceptSelect) {
+		return pageinate(page, select, sqlExceptSelect);
+	}
+
+	/**
+	 * {@link #paginate(int, int, String, String, Object...)} 的旧拼写重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(int, int, String, String, Object...)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
+		return paginate(pageNumber, pageSize, select, sqlExceptSelect, paras);
+	}
+
+	/**
+	 * {@link #paginate(int, int, String, String)} 的旧拼写重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(int, int, String, String)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect) {
+		return paginate(pageNumber, pageSize, select, sqlExceptSelect);
+	}
+
+	/**
+	 * 旧拼写重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(Page, String, String, NeParamList)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(Page page, String select, String sqlExceptSelect, NeParamList params) {
+		return paginate(page, select, sqlExceptSelect, params);
+	}
+
+	/**
+	 * 旧拼写重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(Page, String, String, Object...)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras) {
+		return paginate(page, select, sqlExceptSelect, paras);
+	}
+
+	/**
+	 * 旧拼写重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(Page, String, String)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(Page page, String select, String sqlExceptSelect) {
+		return paginate(page, select, sqlExceptSelect);
+	}
+
+	/**
+	 * 规范命名的带实体类型分页查询：开启 {@code ne4.orm.logical-delete-enabled=true} 且实体存在
 	 * {@code @NeStatus} 字段时，自动在 {@code sqlExceptSelect} 顶层追加逻辑删除过滤；
-	 * 开关关闭或实体无状态字段时与 {@link #pageinate(Page, String, String, Object...)} 完全一致。
+	 * 开关关闭或实体无状态字段时与 {@link #paginate(Page, String, String, Object...)} 完全一致。
 	 *
 	 * @param clazz 实体类型（用于识别 {@code @NeStatus} 字段）
 	 * @param page 分页参数
@@ -297,26 +412,40 @@ public interface IBaseService {
 	 * @param paras 查询参数
 	 * @return 分页结果
 	 */
-	default Page pageinate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
+	default Page paginate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
 			Object... paras) {
-		return pageinate(page, select, MySQLUtil.appendLogicalDeleteFilter(sqlExceptSelect, clazz), paras);
+		return paginate(page, select, MySQLUtil.appendLogicalDeleteFilter(sqlExceptSelect, clazz), paras);
 	}
 
 	/**
-	 * 带实体类型与 {@link NeParamList} 的分页查询：先在动态条件处理后追加逻辑删除过滤，
-	 * 再执行分页；开关关闭或实体无状态字段时行为与旧重载一致。
-	 *
-	 * @param clazz 实体类型（用于识别 {@code @NeStatus} 字段）
-	 * @param page 分页参数
-	 * @param select 查询列部分
-	 * @param sqlExceptSelect FROM 及其后部分
-	 * @param params 动态条件参数
-	 * @return 分页结果
+	 * 规范命名的带实体类型与 {@link NeParamList} 分页查询。
 	 */
-	default Page pageinate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
+	default Page paginate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
 			NeParamList params) {
 		String endSql = NeParamTools.handleSql(sqlExceptSelect, params);
-		return pageinate(page, select, MySQLUtil.appendLogicalDeleteFilter(endSql, clazz), params.getParamValues());
+		return paginate(page, select, MySQLUtil.appendLogicalDeleteFilter(endSql, clazz), params.getParamValues());
+	}
+
+	/**
+	 * 旧拼写的带实体类型分页重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(Class, Page, String, String, Object...)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
+			Object... paras) {
+		return paginate(clazz, page, select, sqlExceptSelect, paras);
+	}
+
+	/**
+	 * 旧拼写的带实体类型与 NeParamList 分页重载，已弃用。
+	 *
+	 * @deprecated 使用 {@link #paginate(Class, Page, String, String, NeParamList)}
+	 */
+	@Deprecated(forRemoval = false, since = "4.2.1.1")
+	default Page pageinate(Class<? extends DataModel> clazz, Page page, String select, String sqlExceptSelect,
+			NeParamList params) {
+		return paginate(clazz, page, select, sqlExceptSelect, params);
 	}
 
 	public List<Map<String, Object>> findList(String sql, NeParamList params);

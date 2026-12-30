@@ -262,7 +262,7 @@ public class BaseMySQLService implements IBaseService {
 	 * （查询无副作用，避免破坏既有调用）。
 	 */
 	@Override
-	public <T extends DataModel> T findById(Object idVal, Class<? extends DataModel> clazz) {
+	public <T extends DataModel> T findById(Object idVal, Class<T> clazz) {
 		// 主键为空，无法查询，返回null
 		if (ChkUtil.isNull(idVal)) {
 			log.error("主键为null,无法查询");
@@ -306,7 +306,7 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	@SuppressWarnings("unchecked")
-	public <T extends DataModel> T findObj(String sql, Class<? extends DataModel> clazz) {
+	public <T extends DataModel> T findObj(String sql, Class<T> clazz) {
 		List<Map<String, Object>> list = findList(MySQLUtil.appendLogicalDeleteFilter(sql, clazz));
 		if (ChkUtil.listIsNotNull(list)) {
 			return (T) ORMUtil.fillMapToBean(clazz, list.get(0));
@@ -372,7 +372,7 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	@SuppressWarnings("unchecked")
-	public <T extends DataModel> T findObj(String sql, Object[] vals, Class<? extends DataModel> modelClass) {
+	public <T extends DataModel> T findObj(String sql, Object[] vals, Class<T> modelClass) {
 		Map<String, Object> map = this.findObj(MySQLUtil.appendLogicalDeleteFilter(sql, modelClass), vals);
 		return (T) ORMUtil.fillMapToAnyBean(modelClass, map);
 	}
@@ -662,7 +662,7 @@ public class BaseMySQLService implements IBaseService {
 	 * </ul>
 	 */
 	@Override
-	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
+	public Page paginate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
 		if (OrmMappingSupport.isSafePaging()) {
 			return safePageinate(pageNumber, pageSize, select, sqlExceptSelect, paras);
 		}
@@ -673,7 +673,7 @@ public class BaseMySQLService implements IBaseService {
 		long totalRow = 0;
 		int totalPage = 0;
 		if (ObjectUtil.isAllEmpty(paras)) {
-			return pageinate(pageNumber, pageSize, select, sqlExceptSelect);
+			return paginate(pageNumber, pageSize, select, sqlExceptSelect);
 		}
 		totalRow = jdbcTemplate.queryForObject(String.join(StrUtil.SPACE, "SELECT COUNT(*)", sqlExceptSelect), Long.class, paras);
 		if (totalRow % pageSize == 0) {
@@ -695,10 +695,10 @@ public class BaseMySQLService implements IBaseService {
 
 	/**
 	 * 无参数分页查询；安全分页开关语义见
-	 * {@link #pageinate(int, int, String, String, Object...)}。
+	 * {@link #paginate(int, int, String, String, Object...)}。
 	 */
 	@Override
-	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect) {
+	public Page paginate(int pageNumber, int pageSize, String select, String sqlExceptSelect) {
 		if (OrmMappingSupport.isSafePaging()) {
 			return safePageinate(pageNumber, pageSize, select, sqlExceptSelect, new Object[0]);
 		}
@@ -870,25 +870,25 @@ public class BaseMySQLService implements IBaseService {
 	}
 
 	@Override
-	public Page pageinate(Page page, String select, String sqlExceptSelect, NeParamList params) {
+	public Page paginate(Page page, String select, String sqlExceptSelect, NeParamList params) {
 		String endSql = NeParamTools.handleSql(sqlExceptSelect.toString(), params);
 		if (!page.isSearchCount()) {
 			return pageinateWithoutCount(page, select, endSql, params.getParamValues());
 		}
-		return pageinate(page, select, endSql, params.getParamValues());
+		return paginate(page, select, endSql, params.getParamValues());
 	}
 
 	@Override
-	public Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras) {
+	public Page paginate(Page page, String select, String sqlExceptSelect, Object... paras) {
 		if (!page.isSearchCount()) {
 			return pageinateWithoutCount(page, select, sqlExceptSelect, paras == null ? new Object[0] : paras);
 		}
-		return pageinate(page.getPageNumber(), page.getPageSize(), select, sqlExceptSelect, paras);
+		return paginate(page.getPageNumber(), page.getPageSize(), select, sqlExceptSelect, paras);
 	}
 
 	@Override
-	public Page pageinate(Page page, String select, String sqlExceptSelect) {
-		return pageinate(page, select, sqlExceptSelect, new Object[0]);
+	public Page paginate(Page page, String select, String sqlExceptSelect) {
+		return paginate(page, select, sqlExceptSelect, new Object[0]);
 	}
 
 	/**
