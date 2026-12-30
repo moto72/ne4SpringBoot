@@ -45,6 +45,9 @@ public final class OrmMappingSupport {
 	/** 安全分页单页最大记录数，默认 1000；仅 safe-paging=true 时生效。 */
 	public static final String MAX_PAGE_SIZE_PROPERTY = "ne4.orm.max-page-size";
 
+	/** 批量写入/删除的分批大小，默认 500。 */
+	public static final String BATCH_SIZE_PROPERTY = "ne4.orm.batch-size";
+
 	/** @Permissions 权限校验开关，默认 false。 */
 	public static final String PERMISSIONS_ENABLED_PROPERTY = "ne4.security.permissions-enabled";
 
@@ -61,6 +64,7 @@ public final class OrmMappingSupport {
 	public static final String UNIQUENESS_PROPERTY = "ne4.orm.uniqueness-enabled";
 
 	private static final int DEFAULT_MAX_PAGE_SIZE = 1000;
+	private static final int DEFAULT_BATCH_SIZE = 500;
 
 	private static final org.springframework.core.convert.ConversionService CONVERSION_SERVICE = DefaultConversionService
 			.getSharedInstance();
@@ -70,6 +74,7 @@ public final class OrmMappingSupport {
 	private static volatile Boolean strictArgumentsOverride;
 	private static volatile Boolean safePagingOverride;
 	private static volatile Integer maxPageSizeOverride;
+	private static volatile Integer batchSizeOverride;
 	private static volatile Boolean permissionsEnabledOverride;
 	private static volatile Boolean tokenCheckEnabledOverride;
 	private static volatile Boolean optimisticLockOverride;
@@ -171,6 +176,34 @@ public final class OrmMappingSupport {
 		maxPageSizeOverride = Integer.valueOf(maxPageSize);
 	}
 
+	/**
+	 * 批量写入/删除的分批大小。优先级同 {@link #isStrictMapping()}，默认 500；非正数回退默认值。
+	 */
+	public static int getBatchSize() {
+		Integer override = batchSizeOverride;
+		if (override != null) {
+			return override.intValue() > 0 ? override.intValue() : DEFAULT_BATCH_SIZE;
+		}
+		String value = System.getProperty(BATCH_SIZE_PROPERTY);
+		if (value == null) {
+			value = System.getenv("NE4_ORM_BATCH_SIZE");
+		}
+		if (value == null || value.trim().isEmpty()) {
+			return DEFAULT_BATCH_SIZE;
+		}
+		try {
+			int parsed = Integer.parseInt(value.trim());
+			return parsed > 0 ? parsed : DEFAULT_BATCH_SIZE;
+		} catch (NumberFormatException e) {
+			return DEFAULT_BATCH_SIZE;
+		}
+	}
+
+	/** 静态 setter：直接指定批量大小。 */
+	public static void setBatchSize(int batchSize) {
+		batchSizeOverride = Integer.valueOf(batchSize);
+	}
+
 	/** 当前是否启用 @Permissions 权限校验（默认 false）。 */
 	public static boolean isPermissionsEnabled() {
 		Boolean override = permissionsEnabledOverride;
@@ -253,6 +286,7 @@ public final class OrmMappingSupport {
 		strictArgumentsOverride = parseBoolean(environment.getProperty(STRICT_ARGUMENTS_PROPERTY));
 		safePagingOverride = parseBoolean(environment.getProperty(SAFE_PAGING_PROPERTY));
 		maxPageSizeOverride = parseInteger(environment.getProperty(MAX_PAGE_SIZE_PROPERTY));
+		batchSizeOverride = parseInteger(environment.getProperty(BATCH_SIZE_PROPERTY));
 		permissionsEnabledOverride = parseBoolean(environment.getProperty(PERMISSIONS_ENABLED_PROPERTY));
 		tokenCheckEnabledOverride = parseBoolean(environment.getProperty(TOKEN_CHECK_ENABLED_PROPERTY));
 		optimisticLockOverride = parseBoolean(environment.getProperty(OPTIMISTIC_LOCK_PROPERTY));

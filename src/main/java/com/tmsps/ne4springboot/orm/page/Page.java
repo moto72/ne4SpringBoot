@@ -25,6 +25,8 @@ public class Page implements Serializable {
 	private int totalRow = 0;
 	/** 精确总行数（long），避免大表 COUNT 在 totalRow 的 int 上溢出。 */
 	private long total = 0L;
+	/** 是否执行 COUNT 查询，默认 true；设为 false 时分页入口跳过 COUNT（用于无限滚动等无需总数的场景）。 */
+	private boolean searchCount = true;
 	//是否第一页
 	private boolean isFrist = false;
 	//是否最后一页

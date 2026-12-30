@@ -55,6 +55,7 @@ public class Ne4Properties {
 		private Boolean strictArguments = Boolean.TRUE;
 		private Boolean safePaging = Boolean.FALSE;
 		private Integer maxPageSize = 1000;
+		private Integer batchSize = 500;
 		private Boolean optimisticLockEnabled = Boolean.FALSE;
 		private Boolean logicalDeleteEnabled = Boolean.FALSE;
 		private Boolean uniquenessEnabled = Boolean.FALSE;
@@ -97,6 +98,14 @@ public class Ne4Properties {
 
 		public void setMaxPageSize(Integer maxPageSize) {
 			this.maxPageSize = maxPageSize;
+		}
+
+		public Integer getBatchSize() {
+			return batchSize;
+		}
+
+		public void setBatchSize(Integer batchSize) {
+			this.batchSize = batchSize;
 		}
 
 		public Boolean getOptimisticLockEnabled() {

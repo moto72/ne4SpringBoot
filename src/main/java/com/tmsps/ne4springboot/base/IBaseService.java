@@ -1,5 +1,6 @@
 package com.tmsps.ne4springboot.base;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -12,6 +13,7 @@ import com.tmsps.ne4springboot.orm.param.NeParamList;
 import com.tmsps.ne4springboot.orm.param.NeParamTools;
 import com.tmsps.ne4springboot.orm.param.ParameterBean;
 import com.tmsps.ne4springboot.orm.page.Page;
+import com.tmsps.ne4springboot.orm.page.SeekSupport;
 
 /**
  *======================================================
@@ -134,6 +136,125 @@ public interface IBaseService {
 			rows[i] = update(datas.get(i));
 		}
 		return rows;
+	}
+
+	/**
+	 * 批量更新入口的规范命名别名，等价于 {@link #batchUpdate(List)}。
+	 *
+	 * @param datas 待更新对象集合
+	 * @return 每条更新的影响行数
+	 */
+	default int[] updateBatch(List<? extends DataModel> datas) {
+		return batchUpdate(datas);
+	}
+
+	/**
+	 * 按主键批量删除（默认实现逐条调用 {@link #deleteById(Object, Class)}；
+	 * {@code BaseMySQLService} 覆写为按 {@code ne4.orm.batch-size} 分批的 {@code IN} 语句，
+	 * 开启逻辑删除且实体存在 {@code @NeStatus} 时转为状态更新）。
+	 *
+	 * @param ids 主键集合
+	 * @param clazz 实体类型
+	 * @return 总影响行数
+	 * @throws IllegalArgumentException 主键集合为空或包含空主键时抛出
+	 */
+	default int deleteByIds(Collection<?> ids, Class<? extends DataModel> clazz) {
+		if (ids == null || ids.isEmpty()) {
+			throw new IllegalArgumentException("主键集合不能为空");
+		}
+		int total = 0;
+		for (Object id : ids) {
+			if (id == null) {
+				throw new IllegalArgumentException("主键不能为空，无法删除");
+			}
+			total += deleteById(id, clazz);
+		}
+		return total;
+	}
+
+	/**
+	 * {@link #deleteByIds(Collection, Class)} 的 {@code List} 便捷重载。
+	 */
+	default int deleteByIds(List<?> ids, Class<? extends DataModel> clazz) {
+		return deleteByIds((Collection<?>) ids, clazz);
+	}
+
+	/**
+	 * {@link #deleteByIds(Collection, Class)} 的 Class 在前的便捷重载。
+	 */
+	default int deleteByIds(Class<? extends DataModel> clazz, Collection<?> ids) {
+		return deleteByIds(ids, clazz);
+	}
+
+	/**
+	 * {@link #deleteByIds(Collection, Class)} 的 Class 在前且参数为 {@code List} 的便捷重载。
+	 */
+	default int deleteByIds(Class<? extends DataModel> clazz, List<?> ids) {
+		return deleteByIds((Collection<?>) ids, clazz);
+	}
+
+	/**
+	 * 带实体类型与排序键的 keyset（游标）分页：按 {@code sortKeys}（如 {@code "id asc"}、
+	 * {@code "created desc"}）与上一页最后一行的值 {@code lastValues} 构造稳定键集条件，
+	 * 多取一条判断是否还有下一页（返回 {@link Page} 的 {@code haveNext} 标记，跳过 COUNT）。
+	 * 开关 {@code ne4.orm.logical-delete-enabled=true} 且实体存在 {@code @NeStatus} 时同时追加逻辑删除过滤。
+	 *
+	 * @param clazz 实体类型（可为 null，仅用于逻辑删除过滤）
+	 * @param select 查询列部分
+	 * @param sqlExceptSelect FROM 及其后部分（不能包含顶层 LIMIT 与 ORDER BY，排序由 sortKeys 生成）
+	 * @param sortKeys 排序键列表，每项为 {@code "列名 [asc|desc]"}
+	 * @param lastValues 上一页最后一行的排序键值；首页传 null 或空集合
+	 * @param size 每页条数
+	 * @param params 原查询参数
+	 * @return 游标分页结果
+	 */
+	default Page seek(Class<? extends DataModel> clazz, String select, String sqlExceptSelect,
+			List<String> sortKeys, List<Object> lastValues, int size, Object... params) {
+		return SeekSupport.seek(getJdbcTemplate(), clazz, select, sqlExceptSelect, sortKeys, lastValues, size,
+				params);
+	}
+
+	/**
+	 * {@link #seek(Class, String, String, List, List, int, Object...)} 的无参便捷重载。
+	 */
+	default Page seek(Class<? extends DataModel> clazz, String select, String sqlExceptSelect,
+			List<String> sortKeys, List<Object> lastValues, int size) {
+		return seek(clazz, select, sqlExceptSelect, sortKeys, lastValues, size, new Object[0]);
+	}
+
+	/**
+	 * 无实体类型的 keyset 分页重载。
+	 */
+	default Page seek(String select, String sqlExceptSelect, List<String> sortKeys, List<Object> lastValues,
+			int size, Object... params) {
+		return SeekSupport.seek(getJdbcTemplate(), null, select, sqlExceptSelect, sortKeys, lastValues, size, params);
+	}
+
+	/**
+	 * 使用链式查询构造器的 keyset 分页重载。
+	 */
+	default Page seek(ParameterBean query, List<String> sortKeys, List<Object> lastValues, int size) {
+		return SeekSupport.seek(getJdbcTemplate(), query, sortKeys, lastValues, size);
+	}
+
+	/**
+	 * {@link #seek(String, String, List, List, int, Object...)} 的数组参数便捷重载。
+	 */
+	default Page seek(String select, String sqlExceptSelect, String[] sortKeys, Object[] lastValues, int size,
+			Object... params) {
+		return SeekSupport.seek(getJdbcTemplate(), null, select, sqlExceptSelect,
+				sortKeys == null ? null : List.of(sortKeys),
+				lastValues == null ? null : java.util.Arrays.asList(lastValues), size, params);
+	}
+
+	/**
+	 * {@link #seek(Class, String, String, List, List, int, Object...)} 的数组参数便捷重载。
+	 */
+	default Page seek(Class<? extends DataModel> clazz, String select, String sqlExceptSelect, String[] sortKeys,
+			Object[] lastValues, int size, Object... params) {
+		return SeekSupport.seek(getJdbcTemplate(), clazz, select, sqlExceptSelect,
+				sortKeys == null ? null : List.of(sortKeys),
+				lastValues == null ? null : java.util.Arrays.asList(lastValues), size, params);
 	}
 
 	/**

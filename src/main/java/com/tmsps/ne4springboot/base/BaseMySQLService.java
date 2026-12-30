@@ -5,6 +5,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,20 +100,7 @@ public class BaseMySQLService implements IBaseService {
 			throw new NEServiceException("保存的对象不能为空");
 		}
 		log.debug("save model: type={}", model.getClass().getName());
-		// 获取对象中ID属性字段
-		Field idField = ClassUtil.getIdField(model.getClass());
-		// 获取ID的值
-		Object idVal = ClassUtil.getClassVal(idField, model);
-		// 如果ID字段为空，则生成一个主键
-		if (ChkUtil.isNull(idVal)) {
-			if (idField.getType() == String.class) {
-				idVal = IdUtil.getSnowflakeNextIdStr();
-				ClassUtil.setClassVal(idField, model, idVal);
-			} else if (idField.getType() == long.class || idField.getType() == Long.class) {
-				idVal = IdUtil.getSnowflakeNextId();
-				ClassUtil.setClassVal(idField, model, idVal);
-			}
-		}
+		assignIdIfNeeded(model);
 		// @Uniqueness：开启唯一性校验时在写入前查重
 		checkUniqueness(model, false);
 		// 获取Bean中的属性值
@@ -138,20 +127,7 @@ public class BaseMySQLService implements IBaseService {
 			throw new NEServiceException("保存的对象不能为空");
 		}
 		log.debug("save model by template: type={}", model.getClass().getName());
-		// 获取对象中ID属性字段
-		Field idField = ClassUtil.getIdField(model.getClass());
-		// 获取ID的值
-		Object idVal = ClassUtil.getClassVal(idField, model);
-		// 如果ID字段为空，则生成一个主键
-		if (ChkUtil.isNull(idVal)) {
-			if (idField.getType() == String.class) {
-				idVal = IdUtil.getSnowflakeNextIdStr();
-				ClassUtil.setClassVal(idField, model, idVal);
-			} else if (idField.getType() == long.class || idField.getType() == Long.class) {
-				idVal = IdUtil.getSnowflakeNextId();
-				ClassUtil.setClassVal(idField, model, idVal);
-			}
-		}
+		assignIdIfNeeded(model);
 
 		// @Uniqueness：开启唯一性校验时在写入前查重
 		checkUniqueness(model, false);
@@ -184,6 +160,28 @@ public class BaseMySQLService implements IBaseService {
 		return model;
 	}
 
+	private static void assignIdIfNeeded(DataModel model) {
+		// 获取对象中ID属性字段
+		Field idField = ClassUtil.getIdField(model.getClass());
+		// 获取ID的值
+		Object idVal = ClassUtil.getClassVal(idField, model);
+		// 如果ID字段为空，则生成一个主键
+		if (ChkUtil.isNull(idVal)) {
+			if (idField.getType() == String.class) {
+				idVal = IdUtil.getSnowflakeNextIdStr();
+				ClassUtil.setClassVal(idField, model, idVal);
+			} else if (idField.getType() == long.class || idField.getType() == Long.class) {
+				idVal = IdUtil.getSnowflakeNextId();
+				ClassUtil.setClassVal(idField, model, idVal);
+			}
+		}
+	}
+
+	/**
+	 * 批量保存：按实体类型分组生成 INSERT SQL 与参数，按 {@code ne4.orm.batch-size}（默认 500）
+	 * 分批调用 {@link JdbcTemplate#batchUpdate(String, List)}；整批在同一事务内，任一批失败抛异常并回滚。
+	 * 主键生成与 {@code @Uniqueness} 查重规则与逐条 {@link #save(DataModel)} 一致。
+	 */
 	@Override
 	@Transactional
 	public void saves(List<? extends DataModel> datas) {
@@ -191,9 +189,71 @@ public class BaseMySQLService implements IBaseService {
 			log.error("保存的对象集合不能为空");
 			throw new NEServiceException("保存的对象集合不能为空");
 		}
-		datas.forEach(model -> {
-			this.save(model);
-		});
+		LinkedHashMap<Class<?>, List<Object[]>> grouped = new LinkedHashMap<Class<?>, List<Object[]>>();
+		for (DataModel model : datas) {
+			if (ChkUtil.isNull(model)) {
+				log.error("保存的对象不能为空");
+				throw new NEServiceException("保存的对象不能为空");
+			}
+			assignIdIfNeeded(model);
+			checkUniqueness(model, false);
+			grouped.computeIfAbsent(model.getClass(), key -> new ArrayList<Object[]>())
+					.add(ClassUtil.getInsertableValues(model).toArray());
+		}
+		int batchSize = OrmMappingSupport.getBatchSize();
+		for (Map.Entry<Class<?>, List<Object[]>> entry : grouped.entrySet()) {
+			@SuppressWarnings("unchecked")
+			Class<? extends DataModel> modelClass = (Class<? extends DataModel>) entry.getKey();
+			String sql = MySQLUtil.getInsSQL(modelClass);
+			List<Object[]> batchArgs = entry.getValue();
+			for (int from = 0; from < batchArgs.size(); from += batchSize) {
+				List<Object[]> chunk = batchArgs.subList(from, Math.min(batchArgs.size(), from + batchSize));
+				SqlLogger.debug("saves", sql, chunk.get(0));
+				jdbcTemplate.batchUpdate(sql, chunk);
+			}
+		}
+	}
+
+	/**
+	 * 按主键批量删除：开启 {@code ne4.orm.logical-delete-enabled=true} 且实体存在 {@code @NeStatus}
+	 * 字段时转为 {@code update ... set <状态列> = -100 where <主键> in (...)}，否则执行物理
+	 * {@code delete from ... where <主键> in (...)}；按 {@code ne4.orm.batch-size} 分批，
+	 * 返回总影响行数。
+	 */
+	@Override
+	public int deleteByIds(Collection<?> ids, Class<? extends DataModel> clazz) {
+		if (ids == null || ids.isEmpty()) {
+			throw new IllegalArgumentException("主键集合不能为空");
+		}
+		if (clazz == null) {
+			throw new IllegalArgumentException("实体类型不能为空");
+		}
+		List<Object> idList = new ArrayList<Object>(ids.size());
+		for (Object id : ids) {
+			if (ChkUtil.isNull(id)) {
+				return rejectIllegalArgument("主键不能为空，无法删除", -1);
+			}
+			idList.add(id);
+		}
+		Field statusField = MySQLUtil.logicalDeleteField(clazz);
+		String tableName = ClassUtil.getTableName(clazz);
+		String pkColumn = ClassUtil.getColumnName(ClassUtil.getIdField(clazz));
+		int batchSize = OrmMappingSupport.getBatchSize();
+		int total = 0;
+		for (int from = 0; from < idList.size(); from += batchSize) {
+			List<Object> chunk = idList.subList(from, Math.min(idList.size(), from + batchSize));
+			String placeholders = String.join(",", Collections.nCopies(chunk.size(), "?"));
+			String sql;
+			if (statusField != null) {
+				sql = "update " + tableName + " set `" + ClassUtil.getColumnName(statusField)
+						+ "` = -100 where " + pkColumn + " in (" + placeholders + ")";
+			} else {
+				sql = "delete from " + tableName + " where " + pkColumn + " in (" + placeholders + ")";
+			}
+			SqlLogger.debug("deleteByIds", sql, chunk.toArray());
+			total += jdbcTemplate.update(sql, chunk.toArray());
+		}
+		return total;
 	}
 
 	/**
@@ -811,17 +871,65 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public Page pageinate(Page page, String select, String sqlExceptSelect, NeParamList params) {
-		return pageinate(page, select, NeParamTools.handleSql(sqlExceptSelect.toString(), params), params.getParamValues());
+		String endSql = NeParamTools.handleSql(sqlExceptSelect.toString(), params);
+		if (!page.isSearchCount()) {
+			return pageinateWithoutCount(page, select, endSql, params.getParamValues());
+		}
+		return pageinate(page, select, endSql, params.getParamValues());
 	}
 
 	@Override
 	public Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras) {
+		if (!page.isSearchCount()) {
+			return pageinateWithoutCount(page, select, sqlExceptSelect, paras == null ? new Object[0] : paras);
+		}
 		return pageinate(page.getPageNumber(), page.getPageSize(), select, sqlExceptSelect, paras);
 	}
 
 	@Override
 	public Page pageinate(Page page, String select, String sqlExceptSelect) {
-		return pageinate(page.getPageNumber(), page.getPageSize(), select, sqlExceptSelect);
+		return pageinate(page, select, sqlExceptSelect, new Object[0]);
+	}
+
+	/**
+	 * {@link Page#setSearchCount(boolean)} 为 {@code false} 时跳过 COUNT：直接按页码/页大小查询，
+	 * 返回 {@code total}=0、{@code totalRow}=0、{@code totalPage}=0，并按结果是否满页设置
+	 * {@code haveNext}/{@code last}。
+	 */
+	private Page pageinateWithoutCount(Page page, String select, String sqlExceptSelect, Object[] paras) {
+		int pageNumber = page.getPageNumber();
+		int pageSize = page.getPageSize();
+		if (pageNumber < 1 || pageSize < 1) {
+			log.error("当前页面页数和页面记录展示条数不能小于1");
+			Page empty = new Page(pageNumber, pageSize);
+			empty.setSearchCount(false);
+			return empty;
+		}
+		if (OrmMappingSupport.isSafePaging()) {
+			int maxPageSize = OrmMappingSupport.getMaxPageSize();
+			if (pageSize > maxPageSize) {
+				throw new IllegalArgumentException("pageSize 超过安全分页上限: " + maxPageSize);
+			}
+			if (findTopLevelKeyword(sqlExceptSelect, "limit") >= 0) {
+				throw new IllegalArgumentException("sqlExceptSelect 已包含 LIMIT，安全分页不支持重复分页子句");
+			}
+		}
+		String sql = MySQLUtil.getPageSQL(select, sqlExceptSelect);
+		Object[] args = paras == null ? new Object[0] : paras;
+		List<Object> objs = new ArrayList<Object>(Arrays.asList(args));
+		long offset = (long) (pageNumber - 1) * pageSize;
+		objs.add(offset < 0 ? 0L : offset);
+		objs.add(pageSize);
+		SqlLogger.debug("pageinate", sql, objs.toArray());
+		List<Map<String, Object>> result = jdbcTemplate.queryForList(sql, objs.toArray());
+		Page out = new Page(result, pageNumber, pageSize, 0, 0L);
+		out.setSearchCount(false);
+		boolean hasNext = result.size() == pageSize;
+		out.setFrist(pageNumber == 1);
+		out.setHavePrevious(pageNumber > 1);
+		out.setHaveNext(hasNext);
+		out.setLast(!hasNext);
+		return out;
 	}
 
 	@Override
