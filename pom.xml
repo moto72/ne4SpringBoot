@@ -56,8 +56,9 @@
         <cyclonedx.version>2.9.3</cyclonedx.version>
         <japicmp.version>0.23.1</japicmp.version>
         <spotless.version>2.44.2</spotless.version>
-        <!-- japicmp 默认跳过（无本地旧版本基线），设置 -Djapicmp.skip=false 可启用告警模式兼容检查 -->
-        <japicmp.skip>true</japicmp.skip>
+        <!-- japicmp 基线为 Maven Central 已发布最新版本 4.1.1.1（4.2.0.1、4.1.1.2 未发布）；
+             告警模式（不阻断构建），可用 -Djapicmp.skip=true 跳过 -->
+        <japicmp.skip>false</japicmp.skip>
         <!-- JaCoCo 覆盖率 agent 占位；prepare-agent 会将此属性替换为 -javaagent 参数 -->
         <argLine></argLine>
     </properties>
@@ -226,7 +227,9 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- 二进制兼容检查：告警模式（不阻断构建），默认跳过；提供旧版本基线后可用 -Djapicmp.skip=false 启用 -->
+            <!-- 二进制兼容检查：告警模式（不阻断构建）。
+                 基线为 Maven Central 已发布最新版本 4.1.1.1（4.2.0.1、4.1.1.2 未发布到 Maven Central，不能作为基线）；
+                 4.2.1.1 发布后应改为以该版本为基线。 -->
             <plugin>
                 <groupId>com.github.siom79.japicmp</groupId>
                 <artifactId>japicmp-maven-plugin</artifactId>
@@ -235,12 +238,11 @@
                     <skip>${japicmp.skip}</skip>
                     <breakBuildOnBinaryIncompatibleModifications>false</breakBuildOnBinaryIncompatibleModifications>
                     <breakBuildOnSourceIncompatibleModifications>false</breakBuildOnSourceIncompatibleModifications>
-                    <onlyModified>true</onlyModified>
                     <oldVersion>
                         <dependency>
                             <groupId>${project.groupId}</groupId>
                             <artifactId>${project.artifactId}</artifactId>
-                            <version>4.2.0.1</version>
+                            <version>4.1.1.1</version>
                         </dependency>
                     </oldVersion>
                 </configuration>
