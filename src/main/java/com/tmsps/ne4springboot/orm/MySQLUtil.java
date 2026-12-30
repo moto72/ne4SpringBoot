@@ -340,6 +340,19 @@ public class MySQLUtil {
 		return sb.toString();
 	}
 
+	/**
+	 * 生成按主键查询的显式列 SQL（列来自实体映射元数据，不再使用 {@code select *}），
+	 * 逻辑删除开关开启且存在 {@code @NeStatus} 字段时附加过滤；语义与 {@link #getSelectSQL(Class, boolean)} 一致。
+	 */
+	public static String getSelectExplicitSQL(final Class<? extends DataModel> clazz, boolean status) {
+		EntityMetadata metadata = EntityMetadataCache.get(clazz);
+		if (metadata.getPrimaryKeyField() == null) {
+			return getSelectSQL(clazz, status);
+		}
+		Field statusField = logicalDeleteField(clazz);
+		return metadata.getExplicitSelectSql(status, statusField != null);
+	}
+
 	public static String getSelectSQL(final Class<? extends DataModel> clazz, boolean status) {
 		EntityMetadata metadata = EntityMetadataCache.get(clazz);
 		Field statusField = logicalDeleteField(clazz);

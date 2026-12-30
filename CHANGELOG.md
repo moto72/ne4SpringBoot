@@ -9,6 +9,7 @@
 - WP-3.1：`Ne4AutoConfiguration` 在存在 `JdbcTemplate` 与 `NamedParameterJdbcTemplate` Bean 时自动注册默认 `IBaseService`（`BaseMySQLService`），业务工程无需 `@ComponentScan("com.tmsps.ne4springboot")` 即可注入；过渡期保留 `BaseMySQLService` 的 `@Service`，以 `@ConditionalOnMissingBean(IBaseService.class)` 避免与组件扫描重复注册，业务自定义 `IBaseService` Bean 时优先生效。
 - WP-3.2：逻辑删除生效范围补齐：开启 `ne4.orm.logical-delete-enabled=true` 且实体存在 `@NeStatus` 字段时，带实体类参数的 `findList(Class, ...)`、`findObj(Class, ...)` 入口（含 `Object...`、`NeParamList`、`ParameterBean` 委托路径）与新增的 `pageinate(Class, Page, String, String, Object...)` / `pageinate(Class, Page, String, String, NeParamList)` 默认重载自动在顶层 WHERE 追加 `<状态列> <> -100`（插入位置在顶层 `GROUP BY`/`HAVING`/`ORDER BY`/`LIMIT`/`FOR UPDATE`/`UNION`/分号之前）；关闭开关或实体无状态字段时 SQL 逐字节不变。无实体类参数的原始 SQL / Map 返回入口不猜测表名、不自动改写，仍需业务显式过滤。
 - WP-3.3 + WP-3.7：元数据缓存改用 `ClassValue` 与实体类弱关联（类卸载时自动释放，避免 ClassLoader 泄漏），保留按「实体类 + `ne4.orm.inherited-fields` 开关状态」命中与 `invalidate`/`clear` 失效能力；新增按实体预生成并缓存的 SQL（INSERT、普通/乐观锁 UPDATE、按主键 SELECT、物理/逻辑删除、NamedParameter INSERT/UPDATE）；字段与无参构造器在构建期一次开启访问权限并复用规范 Field/Constructor 实例，移除运行期反复 `setAccessible`；继承链遮蔽字段通过 `EntityMetadata.getShadowedFields()` 暴露（子类字段覆盖父类字段并保留父类声明位置，映射结果与既有 SQL 不变）。
+- WP-3.4：`EntityRowMapper` 基于元数据预计算字段-列键，并在首次映射时缓存列标签到字段的列索引，后续行复用不再重复扫描与归一化列标签；`findList` / `findObj` 等带类型查询对非 `DataModel` 的 DTO / `record` 复用 Spring `DataClassRowMapper`；`findById` 改用元数据生成的显式列 SQL（`MySQLUtil.getSelectExplicitSQL`，保留逻辑删除过滤与原有返回语义），`EntityRowMapper` 与 `ORMUtil` 共用缓存的无参构造器。
 
 ## 4.2.1.1 - 2026-12-30
 

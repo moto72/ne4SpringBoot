@@ -71,7 +71,9 @@ public final class EntityMetadata {
 
 	private record SqlBundle(String insertSql, String updateSql, String optimisticUpdateSql, String selectSql,
 			String selectSqlWithStatus, String selectSqlWithLogical, String selectSqlWithStatusAndLogical,
-			String deleteSql, String logicalDeleteSql, String namedInsertSql, String namedUpdateSql) {
+			String explicitSelectSql, String explicitSelectSqlWithStatus, String explicitSelectSqlWithLogical,
+			String explicitSelectSqlWithStatusAndLogical, String deleteSql, String logicalDeleteSql,
+			String namedInsertSql, String namedUpdateSql) {
 	}
 
 	static EntityMetadata build(Class<?> clazz, boolean inheritedFieldsEnabled) {
@@ -189,6 +191,10 @@ public final class EntityMetadata {
 		String selectSqlWithStatus = null;
 		String selectSqlWithLogical = null;
 		String selectSqlWithStatusAndLogical = null;
+		String explicitSelectSql = null;
+		String explicitSelectSqlWithStatus = null;
+		String explicitSelectSqlWithLogical = null;
+		String explicitSelectSqlWithStatusAndLogical = null;
 		String deleteSql = null;
 		String logicalDeleteSql = null;
 		String namedUpdateSql = null;
@@ -197,10 +203,23 @@ public final class EntityMetadata {
 			String base = "select * from  " + tableName + " where " + pkColumn + " = ?";
 			selectSql = base;
 			selectSqlWithStatus = base + " and status = 0";
+			StringBuilder explicitColumns = new StringBuilder();
+			for (Field field : fields) {
+				if (explicitColumns.length() > 0) {
+					explicitColumns.append(',');
+				}
+				explicitColumns.append(resolveColumnName(field));
+			}
+			String explicitBase = "select " + (explicitColumns.length() == 0 ? "*" : explicitColumns)
+					+ " from  " + tableName + " where " + pkColumn + " = ?";
+			explicitSelectSql = explicitBase;
+			explicitSelectSqlWithStatus = explicitBase + " and status = 0";
 			if (statusField != null) {
 				String statusColumn = resolveColumnName(statusField);
 				selectSqlWithLogical = base + " and `" + statusColumn + "` <> -100";
 				selectSqlWithStatusAndLogical = selectSqlWithStatus + " and `" + statusColumn + "` <> -100";
+				explicitSelectSqlWithLogical = explicitBase + " and `" + statusColumn + "` <> -100";
+				explicitSelectSqlWithStatusAndLogical = explicitSelectSqlWithStatus + " and `" + statusColumn + "` <> -100";
 				logicalDeleteSql = "update " + tableName + " set `" + statusColumn + "` = -100 where "
 						+ pkColumn + " = ?";
 			}
@@ -209,8 +228,9 @@ public final class EntityMetadata {
 		}
 		String namedInsertSql = buildNamedInsertSql(tableName, insertableFields);
 		return new SqlBundle(insertSql, updateSql, optimisticUpdateSql, selectSql, selectSqlWithStatus,
-				selectSqlWithLogical, selectSqlWithStatusAndLogical, deleteSql, logicalDeleteSql, namedInsertSql,
-				namedUpdateSql);
+				selectSqlWithLogical, selectSqlWithStatusAndLogical, explicitSelectSql, explicitSelectSqlWithStatus,
+				explicitSelectSqlWithLogical, explicitSelectSqlWithStatusAndLogical, deleteSql, logicalDeleteSql,
+				namedInsertSql, namedUpdateSql);
 	}
 
 	private static String buildInsertSql(String tableName, List<String> names) {
@@ -380,6 +400,16 @@ public final class EntityMetadata {
 			return status ? sql.selectSqlWithStatusAndLogical() : sql.selectSqlWithLogical();
 		}
 		return status ? sql.selectSqlWithStatus() : sql.selectSql();
+	}
+
+	/**
+	 * 预生成的显式列按主键查询 SQL（列取实体映射列，避免 select *）；无主键时返回 null。
+	 */
+	public String getExplicitSelectSql(boolean status, boolean withLogicalFilter) {
+		if (withLogicalFilter && sql.explicitSelectSqlWithLogical() != null) {
+			return status ? sql.explicitSelectSqlWithStatusAndLogical() : sql.explicitSelectSqlWithLogical();
+		}
+		return status ? sql.explicitSelectSqlWithStatus() : sql.explicitSelectSql();
 	}
 
 	/**

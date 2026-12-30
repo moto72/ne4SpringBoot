@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.ResultSet;
@@ -78,6 +81,21 @@ class EntityRowMapperTest {
         NeMappingException error = assertThrows(NeMappingException.class,
                 () -> new EntityRowMapper<NoDefaultCtor>(NoDefaultCtor.class).mapRow(rs, 0));
         assertTrue(error.getMessage().contains("无法实例化映射实体"));
+    }
+
+    @Test
+    void columnIndexesAreCachedAcrossRows() throws Exception {
+        ResultSet rs = mockResultSet(
+                new String[] { "RECORD_ID", "Display_Name", "count", "flag" },
+                new Object[] { 7L, "n", Integer.valueOf(5), Integer.valueOf(1) });
+        EntityRowMapper<RowBean> mapper = new EntityRowMapper<RowBean>(RowBean.class);
+
+        RowBean first = mapper.mapRow(rs, 0);
+        RowBean second = mapper.mapRow(rs, 1);
+
+        assertEquals(7L, first.getPK());
+        assertEquals(7L, second.getPK());
+        verify(rs.getMetaData(), times(4)).getColumnLabel(anyInt());
     }
 
     @Test

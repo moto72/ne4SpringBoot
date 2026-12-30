@@ -13,6 +13,7 @@ import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.DataClassRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
@@ -207,7 +208,7 @@ public class BaseMySQLService implements IBaseService {
 			log.error("主键为null,无法查询");
 			return null;
 		}
-		String sql = MySQLUtil.getSelectSQL(clazz, false);
+		String sql = MySQLUtil.getSelectExplicitSQL(clazz, false);
 		SqlLogger.debug("findById", sql, new Object[] { idVal });
 		return jdbcTemplate.query(sql, new ResultSetExtractor<T>() {
 			public T extractData(ResultSet rs) throws SQLException, DataAccessException {
@@ -264,7 +265,32 @@ public class BaseMySQLService implements IBaseService {
 	public <T> List<T> findList(String sql, Class<T> clazz) {
 		String effectiveSql = MySQLUtil.appendLogicalDeleteFilter(sql, clazz);
 		log.debug("SQL-:{}", effectiveSql);
-		return jdbcTemplate.query(effectiveSql, new EntityRowMapper<T>(clazz));
+		return jdbcTemplate.query(effectiveSql, rowMapperFor(clazz));
+	}
+
+	/**
+	 * 实体（{@link DataModel} 子类）与有无参构造器的普通 POJO 使用带列索引缓存的 {@link EntityRowMapper}；
+	 * 非实体且无无参构造器的 DTO / {@code record} 复用 Spring {@link DataClassRowMapper}
+	 * （按列标签绑定构造器参数）。
+	 */
+	private static <T> RowMapper<T> rowMapperFor(Class<T> clazz) {
+		if (!DataModel.class.isAssignableFrom(clazz) && !hasNoArgConstructor(clazz)) {
+			return new DataClassRowMapper<T>(clazz);
+		}
+		return new EntityRowMapper<T>(clazz);
+	}
+
+	private static boolean useDataClassRowMapper(Class<?> clazz) {
+		return !DataModel.class.isAssignableFrom(clazz) && !hasNoArgConstructor(clazz);
+	}
+
+	private static boolean hasNoArgConstructor(Class<?> clazz) {
+		try {
+			clazz.getDeclaredConstructor();
+			return true;
+		} catch (NoSuchMethodException e) {
+			return false;
+		}
 	}
 
 	@Override
@@ -275,7 +301,12 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public <T> List<T> findList(Class<T> clazz, String sql, Object... vals) {
-		List<Map<String, Object>> list = this.findList(MySQLUtil.appendLogicalDeleteFilter(sql, clazz), vals);
+		String effectiveSql = MySQLUtil.appendLogicalDeleteFilter(sql, clazz);
+		if (useDataClassRowMapper(clazz)) {
+			log.debug("SQL-:{}", effectiveSql);
+			return jdbcTemplate.query(effectiveSql, new DataClassRowMapper<T>(clazz), vals);
+		}
+		List<Map<String, Object>> list = this.findList(effectiveSql, vals);
 		return ORMUtil.fillMapToList(list, clazz);
 	}
 
@@ -288,7 +319,13 @@ public class BaseMySQLService implements IBaseService {
 
 	@Override
 	public <T> T findObj(Class<T> clazz, String sql, Object... vals) {
-		Map<String, Object> map = this.findObj(MySQLUtil.appendLogicalDeleteFilter(sql, clazz), vals);
+		String effectiveSql = MySQLUtil.appendLogicalDeleteFilter(sql, clazz);
+		if (useDataClassRowMapper(clazz)) {
+			log.debug("SQL-:{}", effectiveSql);
+			List<T> list = jdbcTemplate.query(effectiveSql, new DataClassRowMapper<T>(clazz), vals);
+			return list.isEmpty() ? null : list.get(0);
+		}
+		Map<String, Object> map = this.findObj(effectiveSql, vals);
 		return ORMUtil.fillMapToAnyBean(clazz, map);
 	}
 
@@ -337,6 +374,11 @@ public class BaseMySQLService implements IBaseService {
 		// 与 findList(sql, NeParamList) 一致：先应用动态条件处理再执行查询
 		String endSql = NeParamTools.handleSql(sql, params);
 		endSql = MySQLUtil.appendLogicalDeleteFilter(endSql, clazz);
+		if (useDataClassRowMapper(clazz)) {
+			log.debug("SQL-:{}", endSql);
+			List<T> list = jdbcTemplate.query(endSql, new DataClassRowMapper<T>(clazz), params.getParamValues());
+			return list.isEmpty() ? null : list.get(0);
+		}
 		Map<String, Object> map = this.findObj(endSql, params.getParamValues());
 		return ORMUtil.fillMapToAnyBean(clazz, map);
 	}
@@ -793,6 +835,10 @@ public class BaseMySQLService implements IBaseService {
 	public <T> List<T> findList(Class<T> clazz, String sql, NeParamList params) {
 		String endSql = NeParamTools.handleSql(sql, params);
 		endSql = MySQLUtil.appendLogicalDeleteFilter(endSql, clazz);
+		if (useDataClassRowMapper(clazz)) {
+			log.debug("SQL-:{}", endSql);
+			return jdbcTemplate.query(endSql, new DataClassRowMapper<T>(clazz), params.getParamValues());
+		}
 		List<Map<String, Object>> list = this.findList(endSql, params.getParamValues());
 		return ORMUtil.fillMapToList(list, clazz);
 	}
