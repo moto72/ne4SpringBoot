@@ -25,7 +25,8 @@ jobs:
           java-version: "21"
           cache: maven
 
-      - name: Build and verify
+      # verify 阶段由 maven-failsafe-plugin 执行 Testcontainers MySQL 8 集成测试（ubuntu-latest 提供 Docker）
+      - name: Build and verify (includes Testcontainers MySQL 8 IT)
         run: mvn -B clean verify
 
       - name: Upload surefire reports
@@ -34,6 +35,14 @@ jobs:
         with:
           name: surefire-reports
           path: target/surefire-reports/
+          if-no-files-found: ignore
+
+      - name: Upload failsafe IT reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failsafe-reports
+          path: target/failsafe-reports/
           if-no-files-found: ignore
 
   secret-scan:
