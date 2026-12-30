@@ -79,8 +79,10 @@ jobs:
       contents: read
       security-events: write
 
-  # 可复用工作流不归档 results.json，这里单独 job 把它上传为 artifact；
-  # if: always() 保证门禁因检出漏洞失败时仍能取到明细
+  # 可复用工作流不归档 results.json，这里单独 job 把它上传为 artifact。
+  # 已知限制：检出漏洞时 vuln reporter 失败，会跳过上游复用工作流的 Export results 步骤，
+  # 导致 needs.vulnerability-scan.outputs.results 为空；此时本 job 输出 warning 且不产出 artifact，
+  # 不能承诺“门禁失败时仍可取到明细”，原始结果请以上游 job 日志/失败信息为准。
   osv-results-archive:
     name: Archive OSV Scanner raw results
     needs: vulnerability-scan
@@ -91,10 +93,15 @@ jobs:
         if: always()
         env:
           OSV_RESULTS: ${{ needs.vulnerability-scan.outputs.results }}
-        run: printf '%s\n' "$OSV_RESULTS" > osv-results.json
+        run: |
+          if [ -z "$OSV_RESULTS" ]; then
+            echo "::warning::vulnerability-scan 未导出 results（扫描失败，或 reporter 因检出漏洞失败导致 Export results 步骤被跳过），本次不归档原始结果"
+            exit 0
+          fi
+          printf '%s\n' "$OSV_RESULTS" > osv-results.json
 
       - name: Upload OSV Scanner raw results
-        if: always()
+        if: always() && hashFiles('osv-results.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: OSV Scanner raw results
