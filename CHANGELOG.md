@@ -15,6 +15,7 @@
 - WP-3.9：新增 `SortWhitelist`（允许列/别名映射、方向仅 `asc`/`desc`、拒绝注入与未知字段，支持 `resolve`/`tryResolve`/`resolveAll`/`toOrderBy`）；新增 `@ConfigurationProperties("ne4.upload")` 的 `Ne4UploadProperties`（`base-path`、`img-suffixes`/`video-suffixes`/`txt-suffixes`、`max-file-size`/`max-total-size`，默认与历史一致、配额默认不限制），自动配置据此创建 `LocalStorageService`；`StorageService`/`LocalStorageService`/`UploadUtil` 新增魔数校验（JPEG/PNG/GIF/BMP/WEBP/FLV/AVI/MP4/文本）、上传校验与大小配额（单文件与总配额）、基于根目录的 `resolvePath` 防穿越能力；旧有 `UploadUtil` 入口与 `StorageServiceTest`/`UploadSecurityTest` 行为保持兼容。
 - WP-3.10：新增 Testcontainers MySQL 8 集成测试 `MySql8IntegrationIT`（test 作用域依赖 `testcontainers-junit-jupiter`、`testcontainers-mysql`、`mysql-connector-j`，复用 Boot BOM 版本），覆盖附录 P1~P7、CRUD、`@Column` 读写、继承字段、类型转换、批量保存/更新、`deleteByIds`、分页/keyset、逻辑删除/乐观锁与事务回滚；通过 `maven-failsafe-plugin` 在 `verify` 阶段执行，支持 `-DskipITs` 跳过，无 Docker 环境通过 `disabledWithoutDocker = true` 自动跳过；连接信息完全由 Testcontainers 动态分配，不提交固定地址或凭据；CI `build-and-test` 任务在 `mvn -B clean verify` 中执行 IT 并归档 failsafe 报告。
 - WP-3.11：新增 JMH 基准类 `MetadataCacheBenchmark`（test 作用域依赖 `jmh-core`、`jmh-generator-annprocess` 1.37）与基准报告 `docs/基准报告-WP-3.11-元数据缓存.md`，量化元数据缓存、预生成 SQL 缓存相对每次反射扫描的耗时收益（本地采样：字段扫描约 41 ns/op vs 未缓存约 201 ns/op，约 4.9×；预生成 INSERT SQL 约 34 ns/op）。
+- WP-3.13：新增 `ArchitectureTest`（test 作用域依赖 `archunit-junit5` 1.4.1）：主代码禁止调用 `Throwable.printStackTrace`、ORM 包不得依赖 `jakarta.servlet`/`org.springframework.web`/`org.springframework.http`、异常包不得反向依赖 ORM，并校验映射异常不泄露字段值。
 
 ## 4.2.1.1 - 2026-12-30
 
