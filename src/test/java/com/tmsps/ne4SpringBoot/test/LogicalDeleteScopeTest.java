@@ -124,6 +124,15 @@ class LogicalDeleteScopeTest {
         assertTrue(jdbc.sqls.stream().allMatch(sql -> countOccurrences(sql, "`status` <> -100") == 1));
     }
 
+    @Test
+    void deleteByIdTurnsIntoStatusUpdateOnlyWhenEnabled() {
+        assertEquals("delete from ld_row where id = ?", MySQLUtil.getDelRealSQL(LogicalEntity.class));
+
+        OrmMappingSupport.setLogicalDeleteEnabled(true);
+        assertEquals("update ld_row set `status` = -100 where id = ?",
+                MySQLUtil.getDelRealSQL(LogicalEntity.class));
+    }
+
     private static int countOccurrences(String text, String token) {
         int count = 0;
         int index = 0;

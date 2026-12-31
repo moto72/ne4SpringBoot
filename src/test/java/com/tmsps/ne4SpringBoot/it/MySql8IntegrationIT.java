@@ -27,6 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
 import com.tmsps.ne4springboot.annotation.Column;
+import com.tmsps.ne4springboot.annotation.NeStatus;
 import com.tmsps.ne4springboot.annotation.NeVersion;
 import com.tmsps.ne4springboot.annotation.PK;
 import com.tmsps.ne4springboot.annotation.Table;
@@ -322,6 +323,7 @@ class MySql8IntegrationIT {
         private String name;
         @Column(name = "read_only", insertable = false)
         private String readOnly;
+        @NeStatus
         private Integer status;
         @NeVersion
         private Long version;

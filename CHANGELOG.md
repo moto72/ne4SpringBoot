@@ -38,6 +38,10 @@
 
 - V-13：`IBaseService` 的 5 个旧拼写 `pageinate(...)` 方法保持抽象契约（与 `4.1.1.1` 一致），新增的 `paginate(...)` 为 `default` 单向委派到 `pageinate(...)`；`BaseMySQLService` 内部链路仍走 `pageinate(...)`，下游覆写行为不变，同时消除 `paginate`/`pageinate` 互相委托的递归隐患与覆写被内部链路绕过的风险。
 
+### 测试修复（V-14）
+
+- V-14：`MySql8IntegrationIT` 的 `ItItem.status` 补上 `@NeStatus`，使逻辑删除用例在真实 MySQL 8 容器中真正走状态更新路径（此前缺注解导致 `deleteById` 走物理删除，该用例从未验证逻辑删除写路径）；`LogicalDeleteScopeTest` 新增用例覆盖 `MySQLUtil.getDelRealSQL` 在开关开启/关闭两种情况下的返回 SQL（此前该写路径无任何测试覆盖）。
+
 ## 4.2.1.1 - 2026-12-30
 
 ### 依赖升级
