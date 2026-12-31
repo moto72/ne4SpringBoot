@@ -106,35 +106,61 @@ public interface IBaseService {
 
 	/**
 	 * 执行链式查询并返回首个映射对象。
+	 * <p>
+	 * 本方法为保持对下游自定义 {@link IBaseService} 实现类的二进制兼容而提供的默认实现：
+	 * 自定义实现类若需使用此能力应覆写本方法；{@code BaseMySQLService} 已提供实现。
+	 * 未覆写时调用将抛出 {@link UnsupportedOperationException}。
 	 *
 	 * @param clazz 结果类型
 	 * @param query 已完成的查询构造器
 	 * @param <T> 结果类型
 	 * @return 首个结果，无记录时返回 null
-	 * @throws NullPointerException query 为空时抛出
+	 * @throws NullPointerException query 为空时抛出（由覆写实现约定）
+	 * @throws UnsupportedOperationException 自定义实现未覆写本方法时抛出
 	 */
 	@Nullable
-	public <T> T findObj(Class<T> clazz, ParameterBean query);
+	default <T> T findObj(Class<T> clazz, ParameterBean query) {
+		throw unsupportedDefaultMethod();
+	}
 
 	/**
 	 * 执行链式查询并返回 Map 列表。
+	 * <p>
+	 * 本方法为保持对下游自定义 {@link IBaseService} 实现类的二进制兼容而提供的默认实现：
+	 * 自定义实现类若需使用此能力应覆写本方法；{@code BaseMySQLService} 已提供实现。
+	 * 未覆写时调用将抛出 {@link UnsupportedOperationException}。
 	 *
 	 * @param query 已完成的查询构造器
 	 * @return 查询结果
-	 * @throws NullPointerException query 为空时抛出
+	 * @throws NullPointerException query 为空时抛出（由覆写实现约定）
+	 * @throws UnsupportedOperationException 自定义实现未覆写本方法时抛出
 	 */
-	public List<Map<String, Object>> findList(ParameterBean query);
+	default List<Map<String, Object>> findList(ParameterBean query) {
+		throw unsupportedDefaultMethod();
+	}
 
 	/**
 	 * 执行链式查询并映射为指定类型列表。
+	 * <p>
+	 * 本方法为保持对下游自定义 {@link IBaseService} 实现类的二进制兼容而提供的默认实现：
+	 * 自定义实现类若需使用此能力应覆写本方法；{@code BaseMySQLService} 已提供实现。
+	 * 未覆写时调用将抛出 {@link UnsupportedOperationException}。
 	 *
 	 * @param clazz 结果类型
 	 * @param query 已完成的查询构造器
 	 * @param <T> 结果类型
 	 * @return 查询结果
-	 * @throws NullPointerException query 为空时抛出
+	 * @throws NullPointerException query 为空时抛出（由覆写实现约定）
+	 * @throws UnsupportedOperationException 自定义实现未覆写本方法时抛出
 	 */
-	public <T> List<T> findList(Class<T> clazz, ParameterBean query);
+	default <T> List<T> findList(Class<T> clazz, ParameterBean query) {
+		throw unsupportedDefaultMethod();
+	}
+
+	private static UnsupportedOperationException unsupportedDefaultMethod() {
+		return new UnsupportedOperationException(
+				"该方法为兼容性默认实现，自定义 IBaseService 实现类需覆写；BaseMySQLService 已提供实现");
+	}
 
 	/**
 	 * @Description: 新增查询参数为 NeParamList
