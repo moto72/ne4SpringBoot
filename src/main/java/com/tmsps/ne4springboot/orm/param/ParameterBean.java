@@ -298,6 +298,46 @@ public class ParameterBean {
 		requireLegacyMode("getParametes", "where(...)/and(...)/whereIf(...)/andIf(...) 与 getParameters()");
 		return parametes;
 	}
+
+	/**
+	 * 为保持二进制兼容保留的旧属性 setter（原 Lombok 生成的 {@code setParametes(NeParamList)}）。
+	 * <p>
+	 * 链式模式下禁止使用（抛 {@link IllegalStateException}）；请迁移到
+	 * {@code where(...)}/{@code and(...)}/{@code whereIf(...)}/{@code andIf(...)}
+	 * 显式绑定条件与参数，或使用 {@code ParameterBean.select(...).from(...)} 构造查询。
+	 *
+	 * @param parametes 旧动态参数容器
+	 */
+	public void setParametes(NeParamList parametes) {
+		requireLegacyMode("setParametes", "where(...)/and(...)/whereIf(...)/andIf(...) 与 getParameters()");
+		this.parametes = parametes;
+	}
+
+	/**
+	 * 为保持二进制兼容保留的旧属性 setter（原 Lombok 生成的 {@code setSelect(StringBuffer)}）。
+	 * <p>
+	 * 链式模式下禁止使用（抛 {@link IllegalStateException}）；请迁移到
+	 * {@code ParameterBean.select(...).from(...)} 构造查询。
+	 *
+	 * @param select 旧 API 的 SELECT 语句缓冲区
+	 */
+	public void setSelect(StringBuffer select) {
+		requireLegacyMode("setSelect", "ParameterBean.select(...) + from(...) 构造查询");
+		this.select = select;
+	}
+
+	/**
+	 * 为保持二进制兼容保留的旧属性 setter（原 Lombok 生成的 {@code setFrom(StringBuffer)}）。
+	 * <p>
+	 * 链式模式下禁止使用（抛 {@link IllegalStateException}）；请迁移到
+	 * {@code ParameterBean.select(...).from(...)} 构造查询。
+	 *
+	 * @param from 旧 API 的 FROM 语句缓冲区
+	 */
+	public void setFrom(StringBuffer from) {
+		requireLegacyMode("setFrom", "from(...) 追加 FROM 子句");
+		this.from = from;
+	}
 	
 	/**
 	 * 	@Description: SQL语句中select语句添加，一般为数据库命令的起始部分

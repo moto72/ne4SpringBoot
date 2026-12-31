@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -20,9 +21,31 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.tmsps.ne4springboot.base.BaseMySQLService;
+import com.tmsps.ne4springboot.orm.param.NeParamList;
 import com.tmsps.ne4springboot.orm.param.ParameterBean;
 
 class ParameterBeanTest {
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void legacySettersRemainForBinaryCompatibilityAndRejectChainMode() {
+        NeParamList params = NeParamList.makeParams().add(1);
+        StringBuffer select = new StringBuffer("select * from t");
+        StringBuffer from = new StringBuffer("from t");
+
+        ParameterBean legacy = new ParameterBean();
+        legacy.setParametes(params);
+        legacy.setSelect(select);
+        legacy.setFrom(from);
+        assertSame(params, legacy.getParametes());
+        assertEquals("select * from t", legacy.getSelectSQL());
+        assertEquals("from t", legacy.getFromSQL());
+
+        ParameterBean chain = ParameterBean.select("id").from("t");
+        assertThrows(IllegalStateException.class, () -> chain.setParametes(params));
+        assertThrows(IllegalStateException.class, () -> chain.setSelect(select));
+        assertThrows(IllegalStateException.class, () -> chain.setFrom(from));
+    }
 
     @Test
     void chainBuildsStableSqlAndKeepsParameterOrder() {

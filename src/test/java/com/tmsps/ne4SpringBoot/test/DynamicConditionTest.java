@@ -193,13 +193,13 @@ class DynamicConditionTest {
         IllegalStateException error = assertThrows(IllegalStateException.class, chained::getParametes);
         assertTrue(error.getMessage().contains("where"));
 
-        // Lombok 生成的 setter 必须关闭，防止绕过守卫；仅保留 getter 与内部方法访问
-        assertThrows(NoSuchMethodException.class,
-                () -> ParameterBean.class.getMethod("setParametes", NeParamList.class));
-        assertThrows(NoSuchMethodException.class,
-                () -> ParameterBean.class.getMethod("setSelect", StringBuffer.class));
-        assertThrows(NoSuchMethodException.class,
-                () -> ParameterBean.class.getMethod("setFrom", StringBuffer.class));
+        // 兼容旧二进制的 public setter 必须存在，但链式模式下同样受守卫保护
+        assertTrue(ParameterBean.class.getMethod("setParametes", NeParamList.class) != null);
+        assertTrue(ParameterBean.class.getMethod("setSelect", StringBuffer.class) != null);
+        assertTrue(ParameterBean.class.getMethod("setFrom", StringBuffer.class) != null);
+        assertHint(() -> chained().setParametes(NeParamList.makeParams()), "where");
+        assertHint(() -> chained().setSelect(new StringBuffer("select id")), "ParameterBean.select");
+        assertHint(() -> chained().setFrom(new StringBuffer("from sample")), "from(");
 
         // 通过反射模拟历史代码把仅含 null 参数的旧容器写入链式实例，参数容器非空必须被检测到
         java.lang.reflect.Field parametes = ParameterBean.class.getDeclaredField("parametes");
