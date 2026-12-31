@@ -18,6 +18,22 @@
 - WP-3.13：新增 `ArchitectureTest`（test 作用域依赖 `archunit-junit5` 1.4.1）：主代码禁止调用 `Throwable.printStackTrace`、ORM 包不得依赖 `jakarta.servlet`/`org.springframework.web`/`org.springframework.http`、异常包不得反向依赖 ORM，并校验映射异常不泄露字段值。
 - WP-3.12：引入 `spring-boot-configuration-processor`（provided，编译期生成 `META-INF/spring-configuration-metadata.json`）；新增 JaCoCo（prepare-agent 与 verify 报告）、CycloneDX（package 阶段生成 `target/bom.json` 并附加 SBOM）、japicmp（`breakBuildOnBinaryIncompatibleModifications=false` 告警模式，默认 `-Djapicmp.skip=true` 跳过，提供旧版本基线后可 `-Djapicmp.skip=false` 启用）、Spotless（提供 `spotless:apply`/`spotless:check`，不绑定默认生命周期）与 `.github/dependabot.yml`（Maven 与 GitHub Actions 按周更新）；测试构建的 Mockito agent 参数改为 `@{argLine}` 以兼容 JaCoCo 注入。
 
+### 兼容性修复（V-10 ~ V-12）
+
+- V-10：恢复 `ParameterBean` 的三个 public setter（`setParametes(NeParamList)`、`setSelect(StringBuffer)`、`setFrom(StringBuffer)`）以保持二进制兼容；字段仍保留 `@Setter(AccessLevel.NONE)`，手写 setter 复用 `requireLegacyMode` 守卫：legacy 模式下正常赋值，链式模式下抛 `IllegalStateException` 并提示迁移到 `where(...)`/`and(...)`/`whereIf(...)`/`andIf(...)` 或 `ParameterBean.select(...).from(...)`。
+- V-11：`IBaseService` 的 `findList(ParameterBean)`、`findList(Class<T>, ParameterBean)`、`findObj(Class<T>, ParameterBean)` 改为 `default` 方法，为未覆写的下游自定义实现类提供二进制兼容；默认实现抛出 `UnsupportedOperationException`（提示自定义实现需覆写，`BaseMySQLService` 已提供实现），`BaseMySQLService` 的覆写实现保持不变。
+- 泛型变更说明：`IBaseService.findById`、`findObj(String, Class)`、`findObj(String, Object[], Class)` 的参数泛型由 `Class<? extends DataModel>` 收紧为 `Class<T>`。该调整属**源码不兼容但二进制兼容**（类型擦除后的描述符不变，已编译调用方无需重新编译；源码中若以 `Class<? extends DataModel>` 变量调用会编译失败，改用具体实体类型即可）：
+
+  ```java
+  // 旧写法：变量类型过宽，升级后源码编译可能失败
+  Class<? extends DataModel> modelClass = getModelClass();
+  DataModel first = baseService.findObj("select * from t", modelClass);
+
+  // 迁移写法：使用具体实体类型（已编译的旧调用方二进制兼容）
+  Order first = baseService.findObj("select * from t", Order.class);
+  Order byId = baseService.findById(id, Order.class);
+  ```
+
 ## 4.2.1.1 - 2026-12-30
 
 ### 依赖升级
