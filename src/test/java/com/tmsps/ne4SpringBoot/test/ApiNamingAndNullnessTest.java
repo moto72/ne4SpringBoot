@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,7 +74,8 @@ class ApiNamingAndNullnessTest {
         Method oldMethod = IBaseService.class.getMethod("pageinate", int.class, int.class, String.class, String.class,
                 Object[].class);
         assertTrue(oldMethod.isAnnotationPresent(Deprecated.class));
-        assertTrue(oldMethod.isDefault());
+        assertFalse(oldMethod.isDefault());
+        assertTrue(Modifier.isAbstract(oldMethod.getModifiers()));
         Method newMethod = IBaseService.class.getMethod("paginate", int.class, int.class, String.class, String.class,
                 Object[].class);
         assertTrue(newMethod.isDefault());
@@ -90,6 +92,33 @@ class ApiNamingAndNullnessTest {
         jdbc.countResult = 12L;
         Page viaOld = service.pageinate(1, 5, "select *", "from t where a = ?", 3);
         assertEquals(12L, viaOld.getTotal());
+    }
+
+    @Test
+    void paginateDefaultChainCallsSubclassPageinateOverride() {
+        CountingPageinateService service = new CountingPageinateService();
+        Page result = service.paginate(new Page(2, 5), "select *", "from t where a = ?", 1);
+
+        assertEquals(1, service.pageinateCalls);
+        assertEquals(2, result.getPageNumber());
+        assertEquals(5, result.getPageSize());
+
+        service.paginate(new Page(1, 10), "select *", "from t");
+        assertEquals(2, service.pageinateCalls);
+    }
+
+    static class CountingPageinateService extends BaseMySQLService {
+        int pageinateCalls;
+
+        CountingPageinateService() {
+            super(null, null);
+        }
+
+        @Override
+        public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
+            pageinateCalls++;
+            return new Page(pageNumber, pageSize);
+        }
     }
 
     @Test

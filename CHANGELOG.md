@@ -34,6 +34,10 @@
   Order byId = baseService.findById(id, Order.class);
   ```
 
+### 兼容性修复（V-13）
+
+- V-13：`IBaseService` 的 5 个旧拼写 `pageinate(...)` 方法保持抽象契约（与 `4.1.1.1` 一致），新增的 `paginate(...)` 为 `default` 单向委派到 `pageinate(...)`；`BaseMySQLService` 内部链路仍走 `pageinate(...)`，下游覆写行为不变，同时消除 `paginate`/`pageinate` 互相委托的递归隐患与覆写被内部链路绕过的风险。
+
 ## 4.2.1.1 - 2026-12-30
 
 ### 依赖升级

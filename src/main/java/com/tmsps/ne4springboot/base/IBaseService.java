@@ -378,13 +378,14 @@ public interface IBaseService {
 
 	/**
 	 * {@link #paginate(int, int, String, String, Object...)} 的旧拼写重载，已弃用。
+	 * <p>
+	 * 保持与 4.1.1.1 一致的抽象方法契约，由实现类（如 {@code BaseMySQLService}）提供真实实现，
+	 * {@code paginate} 默认方法单向委派到本方法。
 	 *
 	 * @deprecated 使用 {@link #paginate(int, int, String, String, Object...)}
 	 */
 	@Deprecated(forRemoval = false, since = "4.2.1.1")
-	default Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras) {
-		return paginate(pageNumber, pageSize, select, sqlExceptSelect, paras);
-	}
+	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect, Object... paras);
 
 	/**
 	 * {@link #paginate(int, int, String, String)} 的旧拼写重载，已弃用。
@@ -392,9 +393,7 @@ public interface IBaseService {
 	 * @deprecated 使用 {@link #paginate(int, int, String, String)}
 	 */
 	@Deprecated(forRemoval = false, since = "4.2.1.1")
-	default Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect) {
-		return paginate(pageNumber, pageSize, select, sqlExceptSelect);
-	}
+	public Page pageinate(int pageNumber, int pageSize, String select, String sqlExceptSelect);
 
 	/**
 	 * 旧拼写重载，已弃用。
@@ -402,9 +401,7 @@ public interface IBaseService {
 	 * @deprecated 使用 {@link #paginate(Page, String, String, NeParamList)}
 	 */
 	@Deprecated(forRemoval = false, since = "4.2.1.1")
-	default Page pageinate(Page page, String select, String sqlExceptSelect, NeParamList params) {
-		return paginate(page, select, sqlExceptSelect, params);
-	}
+	public Page pageinate(Page page, String select, String sqlExceptSelect, NeParamList params);
 
 	/**
 	 * 旧拼写重载，已弃用。
@@ -412,9 +409,7 @@ public interface IBaseService {
 	 * @deprecated 使用 {@link #paginate(Page, String, String, Object...)}
 	 */
 	@Deprecated(forRemoval = false, since = "4.2.1.1")
-	default Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras) {
-		return paginate(page, select, sqlExceptSelect, paras);
-	}
+	public Page pageinate(Page page, String select, String sqlExceptSelect, Object... paras);
 
 	/**
 	 * 旧拼写重载，已弃用。
@@ -422,9 +417,7 @@ public interface IBaseService {
 	 * @deprecated 使用 {@link #paginate(Page, String, String)}
 	 */
 	@Deprecated(forRemoval = false, since = "4.2.1.1")
-	default Page pageinate(Page page, String select, String sqlExceptSelect) {
-		return paginate(page, select, sqlExceptSelect);
-	}
+	public Page pageinate(Page page, String select, String sqlExceptSelect);
 
 	/**
 	 * 规范命名的带实体类型分页查询：开启 {@code ne4.orm.logical-delete-enabled=true} 且实体存在
